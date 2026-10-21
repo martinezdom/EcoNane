@@ -194,7 +194,7 @@ function cycleLanguage() {
         <!-- Mobile Language Selector in Menu -->
         <div class="flex items-center justify-between border-brand-pink-light/20 border-t pt-3 pb-1">
           <span class="text-xs font-semibold text-brand-brown/80 inline-flex items-center gap-1.5">
-            <Globe class="h-3.5 w-3.5 text-brand-pink" /> Idioma
+            <Globe class="h-3.5 w-3.5 text-brand-pink" /> {{ t('nav.language') }}
           </span>
           <div class="inline-flex items-center gap-0.5 rounded-full border border-brand-pink-light/60 bg-white/90 p-0.5 text-xs font-bold">
             <button
