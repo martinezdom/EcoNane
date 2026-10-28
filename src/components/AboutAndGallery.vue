@@ -241,13 +241,13 @@ onUnmounted(() => {
                 v-for="(img, idx) in previewImages"
                 :key="idx"
                 @click="openPhoto(idx)"
-                class="group relative bg-brand-beige aspect-[4/5] cursor-pointer overflow-hidden rounded-2xl border-2 border-white shadow-sm transition-all duration-300 hover:scale-105 hover:shadow-lg active:scale-95"
+                class="group relative bg-brand-beige aspect-[4/5] cursor-pointer overflow-hidden rounded-2xl border-2 border-white shadow-sm transition-all duration-300 hover:shadow-xl hover:-translate-y-1 hover:border-brand-pink-light/70 active:scale-95"
                 title="Pulsar para ampliar ecografía"
               >
                 <img
                   :src="img"
                   :alt="'Ecografía Real ' + (idx + 1)"
-                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   loading="lazy"
                 />
 
@@ -321,18 +321,18 @@ onUnmounted(() => {
           </div>
 
           <!-- Cuadrícula con todas las fotos -->
-          <div class="max-h-[calc(90vh-210px)] overflow-y-auto py-5 pr-1">
+          <div class="max-h-[calc(90vh-210px)] overflow-y-auto overflow-x-hidden py-4 px-2 sm:px-3">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 sm:gap-4">
               <div
                 v-for="(photo, idx) in allGalleryImages"
                 :key="idx"
                 @click="openPhoto(idx)"
-                class="group bg-brand-beige aspect-[4/5] relative cursor-pointer overflow-hidden rounded-2xl border-2 border-white shadow-sm transition-all hover:scale-105 hover:shadow-lg active:scale-95"
+                class="group bg-brand-beige aspect-[4/5] relative cursor-pointer overflow-hidden rounded-2xl border-2 border-white shadow-sm transition-all duration-300 hover:shadow-xl hover:-translate-y-1 hover:border-brand-pink-light/70 active:scale-95"
               >
                 <img
                   :src="photo"
                   :alt="'Ecografía Real ' + (idx + 1)"
-                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   loading="lazy"
                 />
 
