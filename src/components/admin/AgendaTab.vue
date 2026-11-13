@@ -27,7 +27,8 @@ import {
   Mail,
   Search,
   X,
-  Check
+  Check,
+  Heart
 } from '@lucide/vue'
 
 const emit = defineEmits<{
@@ -39,6 +40,7 @@ const emit = defineEmits<{
 const {
   experiences,
   packs,
+  collaboratorPacks,
   appointments,
   bookingSettings,
   getAvailableSlots,
@@ -50,6 +52,161 @@ const {
   exportAppointmentsToCSV,
   syncFromSupabase
 } = useSiteData()
+
+// -------------------------------------------------------------
+// CATEGORIZACIÓN INTELIGENTE DE CITAS (ECO vs FOTOS vs ALQUILER)
+// -------------------------------------------------------------
+export interface AppointmentCategoryInfo {
+  type: 'solo_eco' | 'eco_fotos' | 'solo_fotos_alquiler' | 'solo_fotos_modelos' | 'solo_fotos_pack'
+  label: string
+  shortLabel: string
+  badgeClass: string
+  borderClass: string
+  dotClass: string
+  whoAttends: string
+  isMireiaNeeded: boolean
+}
+
+function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
+  const title = (appt.serviceTitle || '').toLowerCase()
+  const notes = (appt.notes || '').toLowerCase()
+  const client = (appt.clientName || '').toLowerCase()
+
+  // 1. Alquiler de local (Penélope abre / Mireia NO acude)
+  if (
+    title.includes('alquiler') ||
+    notes.includes('alquiler') ||
+    title.includes('cloe') ||
+    client.includes('cloe') ||
+    title.includes('chloe') ||
+    client.includes('chloe')
+  ) {
+    return {
+      type: 'solo_fotos_alquiler',
+      label: 'ALQUILER LOCAL',
+      shortLabel: '📸 Alquiler Local',
+      badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
+      borderClass: 'border-l-4 border-l-blue-500 bg-blue-50/20',
+      dotClass: 'bg-blue-500',
+      whoAttends: 'Fotógrafa',
+      isMireiaNeeded: false
+    }
+  }
+
+  // 2. Fotos Modelos (Publicidad / Gratuitas)
+  if (
+    title.includes('modelo') ||
+    notes.includes('modelo') ||
+    title.includes('publicidad') ||
+    notes.includes('publicidad')
+  ) {
+    return {
+      type: 'solo_fotos_modelos',
+      label: 'FOTOS MODELO (Publicidad)',
+      shortLabel: '📸 Fotos Modelo',
+      badgeClass: 'bg-purple-100 text-purple-900 border-purple-300',
+      borderClass: 'border-l-4 border-l-purple-500 bg-purple-50/20',
+      dotClass: 'bg-purple-500',
+      whoAttends: 'Fotógrafa',
+      isMireiaNeeded: false
+    }
+  }
+
+  // 3. Sesión Fotos Pack (Solo fotos / pack fotógrafa)
+  if (
+    title.includes('sesión fotos pack') ||
+    title.includes('sesion fotos pack') ||
+    title.includes('fotos pack') ||
+    (title.includes('foto') && !title.includes('eco') && !title.includes('noticia') && !title.includes('niño'))
+  ) {
+    return {
+      type: 'solo_fotos_pack',
+      label: 'SESIÓN FOTOS PACK',
+      shortLabel: '📸 Fotos Pack',
+      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+      borderClass: 'border-l-4 border-l-indigo-500 bg-indigo-50/20',
+      dotClass: 'bg-indigo-500',
+      whoAttends: 'Fotógrafa',
+      isMireiaNeeded: false
+    }
+  }
+
+  // 4. Packs Combinados Eco + Fotos (Acuden Ambas)
+  if (
+    title.includes('[eco+foto]') ||
+    title.includes('noticia') ||
+    title.includes('niño o niña') ||
+    title.includes('conocerte') ||
+    title.includes('momentos') ||
+    (title.includes('eco') && (title.includes('foto') || notes.includes('penélope') || notes.includes('colaborador')))
+  ) {
+    return {
+      type: 'eco_fotos',
+      label: 'ECO + FOTOS (Cita Conjunta)',
+      shortLabel: '✨ Eco + Fotos',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      borderClass: 'border-l-4 border-l-emerald-500 bg-emerald-50/20',
+      dotClass: 'bg-emerald-500',
+      whoAttends: 'Ambas',
+      isMireiaNeeded: true
+    }
+  }
+
+  // 5. Default: Solo Ecografía EcoNane (Acude Mireia)
+  return {
+    type: 'solo_eco',
+    label: 'ECOGRAFÍA (EcoNane)',
+    shortLabel: '👶 Ecografía',
+    badgeClass: 'bg-brand-pink-light/40 text-brand-brown-dark border-brand-pink/30',
+    borderClass: 'border-l-4 border-l-brand-pink bg-brand-cream/30',
+    dotClass: 'bg-brand-pink',
+    whoAttends: 'Mireia',
+    isMireiaNeeded: true
+  }
+}
+
+function handleServiceChange(val: string, form: 'manual' | 'edit') {
+  const target = form === 'manual' ? manualAppointmentForm.value : editAppointmentForm.value
+
+  if (val === 'Alquiler Local' || val === 'Alquiler' || val === 'Sesión Solo Fotos / Alquiler Local') {
+    target.servicePrice = 'Alquiler'
+    target.serviceDuration = 0
+    return
+  }
+  if (val === 'Sesión Fotos Pack') {
+    target.servicePrice = 'Fotos'
+    target.serviceDuration = 0
+    return
+  }
+  if (val === 'Sesión Fotos Modelos (Publicidad)' || val === 'Modelos') {
+    target.servicePrice = '0€'
+    target.serviceDuration = 0
+    return
+  }
+  const cPack = collaboratorPacks.value.find((x: any) => x.title === val)
+  if (cPack) {
+    target.servicePrice = cPack.price
+    target.serviceDuration = 50
+    return
+  }
+  const exp = experiences.value.find((x: any) => x.title === val)
+  if (exp) {
+    target.servicePrice = exp.price
+    let dur = 45
+    if (exp.duration) {
+      const m = exp.duration.match(/\d+/)
+      if (m) dur = parseInt(m[0], 10)
+    }
+    target.serviceDuration = dur
+    return
+  }
+  const pack = packs.value.find((x: any) => x.title === val)
+  if (pack) {
+    target.servicePrice = pack.price
+    target.serviceDuration = 55
+    return
+  }
+}
 
 // -------------------------------------------------------------
 // DATES & CONSTANTS
@@ -115,6 +272,7 @@ const selectedDayDateStr = ref<string>(todayStr.value)
 
 const agendaDateFilter = ref<'today' | 'week' | 'month' | 'all'>('today')
 const agendaStatusFilter = ref<string>('all')
+const agendaTypeFilter = ref<'all' | 'solo_eco' | 'eco_fotos' | 'solo_fotos'>('all')
 const agendaSearchQuery = ref('')
 
 const isSyncing = ref(false)
@@ -215,7 +373,7 @@ const weekStripDays = computed(() => {
   const monday = new Date(refDate)
   monday.setDate(refDate.getDate() + diffToMonday)
 
-  const dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+  const dayLetters = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
   const dayNamesEs = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
   const result = []
@@ -378,6 +536,16 @@ const filteredAppointments = computed(() => {
     list = list.filter(a => a.status === agendaStatusFilter.value)
   }
 
+  if (agendaTypeFilter.value !== 'all') {
+    list = list.filter(a => {
+      const cat = getAppointmentCategory(a)
+      if (agendaTypeFilter.value === 'solo_eco') return cat.type === 'solo_eco'
+      if (agendaTypeFilter.value === 'eco_fotos') return cat.type === 'eco_fotos'
+      if (agendaTypeFilter.value === 'solo_fotos') return cat.type === 'solo_fotos_alquiler' || cat.type === 'solo_fotos_modelos'
+      return true
+    })
+  }
+
   if (agendaSearchQuery.value.trim()) {
     const q = agendaSearchQuery.value.toLowerCase().trim()
     list = list.filter(a =>
@@ -419,12 +587,24 @@ async function handleDeleteAppointment(appt: Appointment) {
 }
 
 function openWhatsAppReminder(appt: Appointment) {
+  const cat = getAppointmentCategory(appt)
   const cleanPhone = appt.clientPhone.replace(/\D/g, '')
   const fullPhone = cleanPhone.startsWith('34') ? cleanPhone : `34${cleanPhone}`
+  
+  let greetingIntro = 'Te recordamos tu cita de ecografía en EcoNane'
+  let horaLine = `⏰ *Hora:* ${appt.time} h (${appt.serviceDuration} min)`
+
+  if (!cat.isMireiaNeeded) {
+    greetingIntro = 'Te recordamos tu sesión fotográfica en EcoNane (con nuestra fotógrafa Penélope)'
+    horaLine = `⏰ *Hora:* ${appt.time} h`
+  } else if (cat.type === 'eco_fotos') {
+    greetingIntro = 'Te recordamos tu experiencia combinada de ecografía y sesión de fotos en EcoNane'
+  }
+
   const text = encodeURIComponent(
-    `¡Hola ${appt.clientName}! ❤️ Te recordamos tu cita de ecografía en EcoNane:\n\n` +
+    `¡Hola ${appt.clientName}! ❤️ ${greetingIntro}:\n\n` +
     `📅 *Fecha:* ${appt.date}\n` +
-    `⏰ *Hora:* ${appt.time} h (${appt.serviceDuration} min)\n` +
+    `${horaLine}\n` +
     `✨ *Servicio:* ${appt.serviceTitle} (${appt.servicePrice})\n` +
     `📍 *Ubicación:* Carrer Colón, 114, La Vila Joiosa\n` +
     `🔖 *Código de cita:* ${appt.bookingCode}\n\n` +
@@ -941,16 +1121,28 @@ async function handleSaveEditAppointment() {
             <div
               v-for="appt in slot.appointments"
               :key="appt.id"
-              class="rounded-2xl border border-brand-pink-light/40 bg-brand-cream/30 p-3.5 transition-all hover:bg-white hover:shadow-sm hover:border-brand-pink/60"
+              class="rounded-2xl border p-3.5 transition-all hover:bg-white hover:shadow-sm"
+              :class="[
+                getAppointmentCategory(appt).borderClass,
+                getAppointmentCategory(appt).isMireiaNeeded ? 'border-brand-pink-light/40 hover:border-brand-pink/60' : 'border-blue-200 hover:border-blue-300'
+              ]"
             >
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-brand-pink-light/20 pb-2">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-bold text-sm text-stone-900">{{ appt.clientName }}</span>
                   <span class="font-mono text-xs font-bold text-brand-pink bg-brand-pink-light/30 px-2 py-0.5 rounded-lg">
-                    {{ appt.time }} h ({{ appt.serviceDuration }} min)
+                    {{ appt.time }} h<template v-if="getAppointmentCategory(appt).isMireiaNeeded && appt.serviceDuration"> ({{ appt.serviceDuration }} min)</template>
                   </span>
                   <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                     {{ appt.servicePrice }}
+                  </span>
+                  <span
+                    :class="[
+                      'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold border uppercase tracking-wider',
+                      getAppointmentCategory(appt).badgeClass
+                    ]"
+                  >
+                    {{ getAppointmentCategory(appt).label }}
                   </span>
                 </div>
 
@@ -1089,14 +1281,29 @@ async function handleSaveEditAppointment() {
               v-for="appt in d.appointments"
               :key="appt.id"
               @click="selectDay(d.dateStr); agendaViewMode = 'day'"
-              class="rounded-xl border border-brand-pink-light/40 bg-brand-cream/40 p-2 text-xs hover:bg-brand-cream transition-colors cursor-pointer"
+              class="rounded-xl border p-2 text-xs transition-colors cursor-pointer"
+              :class="[
+                getAppointmentCategory(appt).borderClass,
+                getAppointmentCategory(appt).isMireiaNeeded ? 'border-brand-pink-light/40' : 'border-blue-200'
+              ]"
             >
               <div class="flex items-center justify-between font-bold text-stone-900">
-                <span>{{ appt.time }} h</span>
+                <span class="flex items-center gap-1.5">
+                  <span class="h-2 w-2 rounded-full shrink-0" :class="getAppointmentCategory(appt).dotClass"></span>
+                  <span>{{ appt.time }} h</span>
+                </span>
                 <span class="text-emerald-700 text-[11px]">{{ appt.servicePrice }}</span>
               </div>
               <p class="font-bold text-brand-brown-dark truncate mt-0.5">{{ appt.clientName }}</p>
-              <p class="text-[11px] text-stone-500 truncate">{{ appt.serviceTitle }}</p>
+              <p class="text-[11px] text-stone-600 truncate">{{ appt.serviceTitle }}</p>
+              <div v-if="getAppointmentCategory(appt).type !== 'solo_eco'" class="mt-1">
+                <span
+                  class="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold border"
+                  :class="getAppointmentCategory(appt).badgeClass"
+                >
+                  {{ getAppointmentCategory(appt).shortLabel }}
+                </span>
+              </div>
             </div>
 
             <div v-if="d.appointments.length === 0" class="py-8 text-center text-xs text-stone-400 italic">
@@ -1164,9 +1371,17 @@ async function handleSaveEditAppointment() {
               <div
                 v-for="appt in cell.appointments.slice(0, 2)"
                 :key="appt.id"
-                class="truncate rounded-md bg-brand-cream/70 px-1 py-0.5 text-[10px] font-semibold text-brand-brown-dark"
+                class="truncate rounded-md px-1 py-0.5 text-[10px] font-semibold flex items-center gap-1"
+                :class="[
+                  !getAppointmentCategory(appt).isMireiaNeeded
+                    ? 'bg-blue-100/90 text-blue-950 font-bold border border-blue-200'
+                    : getAppointmentCategory(appt).type === 'eco_fotos'
+                      ? 'bg-emerald-100/90 text-emerald-950 font-bold border border-emerald-200'
+                      : 'bg-brand-cream/70 text-brand-brown-dark'
+                ]"
               >
-                {{ appt.time }} {{ appt.clientName }}
+                <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="getAppointmentCategory(appt).dotClass"></span>
+                <span class="truncate">{{ appt.time }} {{ appt.clientName }}</span>
               </div>
               <div
                 v-if="cell.appointments.length > 2"
@@ -1239,6 +1454,16 @@ async function handleSaveEditAppointment() {
 
         <div class="flex flex-col sm:flex-row items-center gap-2">
           <select
+            v-model="agendaTypeFilter"
+            class="w-full sm:w-auto rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3 py-1.5 text-xs font-semibold text-brand-brown-dark focus:border-brand-pink focus:outline-none cursor-pointer"
+          >
+            <option value="all">Todos los tipos</option>
+            <option value="solo_eco">👶 Solo Ecografías (EcoNane)</option>
+            <option value="eco_fotos">✨ Eco + Fotos (Conjuntas)</option>
+            <option value="solo_fotos">📸 Solo Fotos / Alquiler (Mireia No Va)</option>
+          </select>
+
+          <select
             v-model="agendaStatusFilter"
             class="w-full sm:w-auto rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3 py-1.5 text-xs font-semibold text-brand-brown-dark focus:border-brand-pink focus:outline-none cursor-pointer"
           >
@@ -1286,15 +1511,27 @@ async function handleSaveEditAppointment() {
         <div
           v-for="appt in filteredAppointments"
           :key="appt.id"
-          class="rounded-3xl border border-brand-pink-light/40 bg-white p-5 shadow-xs transition-all hover:border-brand-pink/60 hover:shadow-sm"
+          class="rounded-3xl border p-5 shadow-xs transition-all hover:shadow-sm"
+          :class="[
+            getAppointmentCategory(appt).borderClass,
+            getAppointmentCategory(appt).isMireiaNeeded ? 'border-brand-pink-light/40 hover:border-brand-pink/60' : 'border-blue-200 hover:border-blue-400'
+          ]"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-brand-pink-light/20 pb-3">
             <div class="flex flex-wrap items-center gap-2">
               <span class="rounded-xl bg-brand-cream/80 px-3 py-1 text-xs font-bold text-brand-brown-dark border border-brand-pink-light/40">
-                📅 {{ formatApptDateHuman(appt.date) }} · ⏰ {{ appt.time }} h ({{ appt.serviceDuration }} min)
+                📅 {{ formatApptDateHuman(appt.date) }} · ⏰ {{ appt.time }} h<template v-if="getAppointmentCategory(appt).isMireiaNeeded && appt.serviceDuration"> ({{ appt.serviceDuration }} min)</template>
               </span>
               <span class="font-mono text-xs font-extrabold text-brand-pink bg-brand-pink-light/30 px-2.5 py-1 rounded-xl">
                 {{ appt.bookingCode }}
+              </span>
+              <span
+                :class="[
+                  'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl text-[10px] font-extrabold border uppercase tracking-wider',
+                  getAppointmentCategory(appt).badgeClass
+                ]"
+              >
+                {{ getAppointmentCategory(appt).label }}
               </span>
               <span
                 v-if="appt.date === todayStr"
@@ -1366,7 +1603,8 @@ async function handleSaveEditAppointment() {
                 <span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                   {{ appt.servicePrice }}
                 </span>
-                <span class="text-[11px] text-stone-500">({{ appt.serviceDuration }} min)</span>
+                <span v-if="getAppointmentCategory(appt).isMireiaNeeded && appt.serviceDuration" class="text-[11px] text-stone-500">({{ appt.serviceDuration }} min)</span>
+                <span v-else-if="!getAppointmentCategory(appt).isMireiaNeeded" class="text-[11px] text-stone-500 italic">(Sin tiempo fijo)</span>
               </div>
               <div v-if="appt.notes" class="text-[11px] text-stone-600 italic bg-brand-cream/30 rounded-lg px-2 py-1 border border-brand-pink-light/30">
                 💬 "{{ appt.notes }}"
@@ -1531,38 +1769,63 @@ async function handleSaveEditAppointment() {
             <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Servicio / Experiencia *</label>
             <select
               v-model="manualAppointmentForm.serviceTitle"
-              @change="(e) => {
-                const val = (e.target as HTMLSelectElement).value
-                const exp = experiences.find(x => x.title === val)
-                if (exp) {
-                  manualAppointmentForm.servicePrice = exp.price
-                  let dur = 45
-                  if (exp.duration) {
-                    const m = exp.duration.match(/\d+/)
-                    if (m) dur = parseInt(m[0], 10)
-                  }
-                  manualAppointmentForm.serviceDuration = dur
-                  return
-                }
-                const pack = packs.find(x => x.title === val)
-                if (pack) {
-                  manualAppointmentForm.servicePrice = pack.price
-                  manualAppointmentForm.serviceDuration = 55
-                }
-              }"
+              @change="(e) => handleServiceChange((e.target as HTMLSelectElement).value, 'manual')"
               class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2.5 text-xs font-semibold text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none cursor-pointer"
             >
-              <optgroup label="Ecografías y Experiencias">
+              <optgroup label="🩺 Ecografías y Experiencias">
                 <option v-for="exp in experiences" :key="exp.title" :value="exp.title">
                   {{ exp.title }} ({{ exp.price }})
                 </option>
               </optgroup>
-              <optgroup label="Packs de Sesiones">
+              <optgroup label="👶 Packs de Sesiones">
                 <option v-for="pack in packs" :key="pack.title" :value="pack.title">
                   {{ pack.title }} ({{ pack.price }})
                 </option>
               </optgroup>
+              <optgroup label="✨ Packs Colaboración (Eco + Fotos)">
+                <option v-for="cp in collaboratorPacks" :key="cp.id" :value="cp.title">
+                  ✨ {{ cp.title }} ({{ cp.price }})
+                </option>
+              </optgroup>
+              <optgroup label="📸 Fotografía / Alquiler">
+                <option value="Alquiler Local">
+                  📸 Alquiler Local
+                </option>
+                <option value="Sesión Fotos Pack">
+                  📸 Sesión Fotos Pack
+                </option>
+                <option value="Sesión Fotos Modelos (Publicidad)">
+                  📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
             </select>
+          </div>
+
+          <!-- Campos de Precio y Duración ajustables -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Precio</label>
+              <input
+                v-model="manualAppointmentForm.servicePrice"
+                type="text"
+                placeholder="Ej: 45€ o Alquiler"
+                class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2 text-xs text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Duración (minutos)</label>
+              <input
+                v-model.number="manualAppointmentForm.serviceDuration"
+                type="number"
+                min="0"
+                step="5"
+                placeholder="Sin tiempo fijo"
+                class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2 text-xs text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none"
+              />
+              <span v-if="!manualAppointmentForm.serviceDuration" class="text-[10px] text-brand-brown/60 italic block mt-0.5">
+                Sin tiempo fijo (duración flexible)
+              </span>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1712,38 +1975,63 @@ async function handleSaveEditAppointment() {
             <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Servicio / Experiencia *</label>
             <select
               v-model="editAppointmentForm.serviceTitle"
-              @change="(e) => {
-                const val = (e.target as HTMLSelectElement).value
-                const exp = experiences.find(x => x.title === val)
-                if (exp) {
-                  editAppointmentForm.servicePrice = exp.price
-                  let dur = 45
-                  if (exp.duration) {
-                    const m = exp.duration.match(/\d+/)
-                    if (m) dur = parseInt(m[0], 10)
-                  }
-                  editAppointmentForm.serviceDuration = dur
-                  return
-                }
-                const pack = packs.find(x => x.title === val)
-                if (pack) {
-                  editAppointmentForm.servicePrice = pack.price
-                  editAppointmentForm.serviceDuration = 55
-                }
-              }"
+              @change="(e) => handleServiceChange((e.target as HTMLSelectElement).value, 'edit')"
               class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2.5 text-xs font-semibold text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none cursor-pointer"
             >
-              <optgroup label="Ecografías y Experiencias">
+              <optgroup label="🩺 Ecografías y Experiencias">
                 <option v-for="exp in experiences" :key="exp.title" :value="exp.title">
                   {{ exp.title }} ({{ exp.price }})
                 </option>
               </optgroup>
-              <optgroup label="Packs de Sesiones">
+              <optgroup label="👶 Packs de Sesiones">
                 <option v-for="pack in packs" :key="pack.title" :value="pack.title">
                   {{ pack.title }} ({{ pack.price }})
                 </option>
               </optgroup>
+              <optgroup label="✨ Packs Colaboración (Eco + Fotos)">
+                <option v-for="cp in collaboratorPacks" :key="cp.id" :value="cp.title">
+                  ✨ {{ cp.title }} ({{ cp.price }})
+                </option>
+              </optgroup>
+              <optgroup label="📸 Fotografía / Alquiler">
+                <option value="Alquiler Local">
+                  📸 Alquiler Local
+                </option>
+                <option value="Sesión Fotos Pack">
+                  📸 Sesión Fotos Pack
+                </option>
+                <option value="Sesión Fotos Modelos (Publicidad)">
+                  📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
             </select>
+          </div>
+
+          <!-- Campos de Precio y Duración editables -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Precio</label>
+              <input
+                v-model="editAppointmentForm.servicePrice"
+                type="text"
+                placeholder="Ej: 45€ o Alquiler"
+                class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2 text-xs text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-brand-brown-dark uppercase mb-1">Duración (minutos)</label>
+              <input
+                v-model.number="editAppointmentForm.serviceDuration"
+                type="number"
+                min="0"
+                step="5"
+                placeholder="Sin tiempo fijo"
+                class="w-full rounded-xl border border-brand-pink-light/60 bg-brand-cream/30 px-3.5 py-2 text-xs text-brand-brown-dark focus:border-brand-pink focus:bg-white focus:outline-none"
+              />
+              <span v-if="!editAppointmentForm.serviceDuration" class="text-[10px] text-brand-brown/60 italic block mt-0.5">
+                Sin tiempo fijo (duración flexible)
+              </span>
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -143,21 +143,57 @@ const todayStr = getTodayIsoString()
 const selectedDate = ref(todayStr)
 
 // Filter Photo Sessions for Penélope
+function isPhotoRelated(appt: Appointment): boolean {
+  const title = (appt.serviceTitle || '').toLowerCase()
+  const notes = (appt.notes || '').toLowerCase()
+  const client = (appt.clientName || '').toLowerCase()
+  return (
+    title.includes('foto') ||
+    title.includes('alquiler') ||
+    title.includes('modelo') ||
+    title.includes('publicidad') ||
+    title.includes('cloe') ||
+    title.includes('chloe') ||
+    client.includes('cloe') ||
+    client.includes('chloe') ||
+    title.includes('noticia') ||
+    title.includes('niño o niña') ||
+    title.includes('conocerte') ||
+    title.includes('momentos') ||
+    notes.includes('penélope') ||
+    notes.includes('colaborador') ||
+    notes.includes('alquiler') ||
+    notes.includes('modelo')
+  )
+}
+
 const photoAppointments = computed(() => {
-  return appointments.value.filter((appt) => {
-    const title = (appt.serviceTitle || '').toLowerCase()
-    const notes = (appt.notes || '').toLowerCase()
-    return (
-      title.includes('foto') ||
-      title.includes('noticia') ||
-      title.includes('niño o niña') ||
-      title.includes('conocerte') ||
-      title.includes('momentos') ||
-      notes.includes('penélope') ||
-      notes.includes('colaborador')
-    )
-  }).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+  return appointments.value
+    .filter(isPhotoRelated)
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
 })
+
+function isMireiaNeeded(appt: Appointment): boolean {
+  const title = (appt.serviceTitle || '').toLowerCase()
+  const notes = (appt.notes || '').toLowerCase()
+  const client = (appt.clientName || '').toLowerCase()
+  if (
+    title.includes('alquiler') ||
+    notes.includes('alquiler') ||
+    title.includes('cloe') ||
+    client.includes('cloe') ||
+    title.includes('chloe') ||
+    client.includes('chloe') ||
+    title.includes('modelo') ||
+    notes.includes('modelo') ||
+    title.includes('publicidad') ||
+    notes.includes('publicidad') ||
+    (title.includes('fotos pack') || title.includes('solo fotos'))
+  ) {
+    return false
+  }
+  return true
+}
 
 // Appointments on the selected calendar date
 const dayAppointments = computed(() => {
@@ -251,10 +287,36 @@ async function submitCollaboratorBooking() {
     return
   }
 
-  const pack = collaboratorPacks.value.find((p) => p.id === bookingForm.value.selectedPackId)
-  if (!pack) {
-    bookingError.value = 'Selecciona un pack válido.'
-    return
+  let serviceTitle = ''
+  let servicePrice = ''
+  let serviceDuration = 50
+  let packTitleForSuccess = ''
+
+  if (bookingForm.value.selectedPackId === 'solo-fotos-alquiler' || bookingForm.value.selectedPackId === 'alquiler-local') {
+    serviceTitle = 'Alquiler Local'
+    servicePrice = 'Alquiler'
+    serviceDuration = 0
+    packTitleForSuccess = 'Alquiler Local'
+  } else if (bookingForm.value.selectedPackId === 'fotos-pack') {
+    serviceTitle = 'Sesión Fotos Pack'
+    servicePrice = 'Fotos'
+    serviceDuration = 0
+    packTitleForSuccess = 'Sesión Fotos Pack'
+  } else if (bookingForm.value.selectedPackId === 'solo-fotos-modelos' || bookingForm.value.selectedPackId === 'fotos-modelos') {
+    serviceTitle = 'Sesión Fotos Modelos (Publicidad)'
+    servicePrice = '0€'
+    serviceDuration = 0
+    packTitleForSuccess = 'Sesión Fotos Modelos (Publicidad)'
+  } else {
+    const pack = collaboratorPacks.value.find((p) => p.id === bookingForm.value.selectedPackId)
+    if (!pack) {
+      bookingError.value = 'Selecciona un pack o tipo de sesión válido.'
+      return
+    }
+    serviceTitle = `[Eco+Foto] ${pack.title}`
+    servicePrice = pack.price
+    serviceDuration = 50
+    packTitleForSuccess = pack.title
   }
 
   try {
@@ -263,9 +325,9 @@ async function submitCollaboratorBooking() {
       clientPhone: bookingForm.value.clientPhone.trim(),
       clientEmail: bookingForm.value.clientEmail.trim(),
       gestationWeek: bookingForm.value.gestationWeek ? `Semana ${bookingForm.value.gestationWeek}` : '',
-      serviceTitle: `[Eco+Foto] ${pack.title}`,
-      serviceDuration: 50,
-      servicePrice: pack.price,
+      serviceTitle,
+      serviceDuration,
+      servicePrice,
       date: bookingForm.value.date,
       time: bookingForm.value.time,
       notes: `[Reserva Fotografía - Penélope Photograph] ${bookingForm.value.notes.trim()}`
@@ -274,7 +336,7 @@ async function submitCollaboratorBooking() {
     bookingSuccess.value = {
       code: newAppt.bookingCode,
       clientName: newAppt.clientName,
-      packTitle: pack.title,
+      packTitle: packTitleForSuccess,
       date: newAppt.date,
       time: newAppt.time
     }
@@ -305,6 +367,17 @@ const settlementSummary = computed(() => {
   let totalSessions = settlementAppointments.value.length
 
   settlementAppointments.value.forEach((appt) => {
+    const title = (appt.serviceTitle || '').toLowerCase()
+    const notes = (appt.notes || '').toLowerCase()
+
+    // Las sesiones de modelos (publicidad) son 0€ y el alquiler del local no es liquidación de fotos
+    if (title.includes('modelo') || notes.includes('modelo') || title.includes('publicidad') || notes.includes('publicidad')) {
+      return
+    }
+    if (title.includes('alquiler') || notes.includes('alquiler')) {
+      return
+    }
+
     // Buscar precio correspondiente del pack
     const matchingPack = collaboratorPacks.value.find(p =>
       appt.serviceTitle.toLowerCase().includes(p.ecoTitle.toLowerCase()) ||
@@ -661,14 +734,21 @@ const settlementSummary = computed(() => {
                     {{ appt.time }}
                   </div>
                   <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                       <span class="font-bold text-sm text-brand-brown-dark">{{ appt.clientName }}</span>
                       <span
-                        v-if="appt.serviceTitle.toLowerCase().includes('foto') || appt.notes?.toLowerCase().includes('penélope')"
-                        class="inline-flex items-center gap-1 rounded-full bg-brand-pink text-white px-2 py-0.5 text-[10px] font-bold"
+                        v-if="!isMireiaNeeded(appt)"
+                        class="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-900 border border-blue-200 px-2 py-0.5 text-[10px] font-bold"
                       >
-                        <Camera class="h-3 w-3" />
-                        Tu Sesión de Foto
+                        <Camera class="h-3 w-3 text-blue-600" />
+                        Solo Fotógrafa
+                      </span>
+                      <span
+                        v-else-if="appt.serviceTitle.toLowerCase().includes('foto') || appt.notes?.toLowerCase().includes('penélope')"
+                        class="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold"
+                      >
+                        <Sparkles class="h-3 w-3 text-emerald-600" />
+                        Eco + Foto (Cita Conjunta)
                       </span>
                     </div>
 
@@ -748,6 +828,21 @@ const settlementSummary = computed(() => {
 
               <h4 class="font-bold text-base text-brand-brown-dark">{{ appt.clientName }}</h4>
               <p class="text-xs font-semibold text-brand-pink mt-1">{{ appt.serviceTitle }}</p>
+
+              <div class="mt-2">
+                <span
+                  v-if="!isMireiaNeeded(appt)"
+                  class="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-900 border border-blue-200 px-2.5 py-0.5 text-[10px] font-bold"
+                >
+                  📸 Solo Fotógrafa
+                </span>
+                <span
+                  v-else
+                  class="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold"
+                >
+                  ✨ Eco + Fotos (Cita Conjunta)
+                </span>
+              </div>
 
               <div class="mt-4 pt-3 border-t border-brand-pink-light/20 space-y-1.5 text-xs text-brand-brown/80">
                 <div v-if="appt.clientPhone" class="flex items-center justify-between">
@@ -896,11 +991,24 @@ const settlementSummary = computed(() => {
         <!-- Booking Form -->
         <form v-else @submit.prevent="submitCollaboratorBooking" class="mt-4 space-y-4">
           <div>
-            <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Pack Seleccionado *</label>
+            <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Tipo de Cita / Pack *</label>
             <select v-model="bookingForm.selectedPackId" class="form-select text-xs sm:text-sm font-semibold">
-              <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">
-                {{ p.title }} ({{ p.price }})
-              </option>
+              <optgroup label="✨ Packs Combinados (Eco + Fotos)">
+                <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">
+                  ✨ {{ p.title }} ({{ p.price }})
+                </option>
+              </optgroup>
+              <optgroup label="📸 Fotografía / Alquiler">
+                <option value="alquiler-local">
+                  📸 Alquiler Local
+                </option>
+                <option value="fotos-pack">
+                  📸 Sesión Fotos Pack
+                </option>
+                <option value="fotos-modelos">
+                  📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
             </select>
           </div>
 
