@@ -1,16 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Sparkles, Heart, ShieldCheck, Camera } from '@lucide/vue'
+import { Heart, ShieldCheck, Camera } from '@lucide/vue'
 import { useI18n } from '@/composables/useI18n'
 
 const { t } = useI18n()
 
 const features = computed(() => [
-  {
-    icon: Sparkles,
-    title: t('features.items.vr.title', 'Gafas de Realidad Virtual VR'),
-    description: t('features.items.vr.description', 'Pioneros en la Marina Baixa: sumérgete en una experiencia inmersiva única sintiendo a tu bebé más cerca que nunca.')
-  },
   {
     icon: Heart,
     title: t('features.items.repetition.title', 'Garantía de Repetición'),
@@ -32,7 +27,7 @@ const features = computed(() => [
 <template>
   <section class="bg-brand-cream/50 py-16">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
+      <div class="grid grid-cols-1 gap-8 md:grid-cols-3">
         <div
           v-for="feature in features"
           :key="feature.title"
