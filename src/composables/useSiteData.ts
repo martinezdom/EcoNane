@@ -1805,16 +1805,27 @@ export function useSiteData() {
       if (cancelledReason) {
         appointments.value[idx]!.cancelledReason = cancelledReason
       }
+      appointments.value = [...appointments.value]
+      if (isAdminLoggedIn.value || isCollaboratorLoggedIn.value) {
+        try {
+          localStorage.setItem(STORAGE_KEY_APPOINTMENTS, JSON.stringify(appointments.value))
+        } catch (e) {}
+      }
     }
 
     if (supabase && isCloudActive()) {
       try {
-        await supabase.from('appointments').update({
+        const { error } = await supabase.from('appointments').update({
           status,
           cancelled_reason: cancelledReason || ''
         }).eq('id', id)
+        if (error) {
+          console.warn('Could not update appointment status in Supabase:', error)
+          throw error
+        }
       } catch (err) {
         console.warn('Could not update appointment status in Supabase:', err)
+        throw err
       }
     }
   }
@@ -1823,33 +1834,59 @@ export function useSiteData() {
     const idx = appointments.value.findIndex(a => a.id === id)
     if (idx !== -1) {
       appointments.value[idx] = { ...appointments.value[idx]!, ...updates }
+      appointments.value = [...appointments.value]
+      if (isAdminLoggedIn.value || isCollaboratorLoggedIn.value) {
+        try {
+          localStorage.setItem(STORAGE_KEY_APPOINTMENTS, JSON.stringify(appointments.value))
+        } catch (e) {}
+      }
     }
 
     if (supabase && isCloudActive()) {
       try {
-        const payload: any = {}
-        if (updates.date) payload.date = updates.date
-        if (updates.time) payload.time = updates.time
-        if (updates.clientName) payload.client_name = updates.clientName
-        if (updates.clientPhone) payload.client_phone = updates.clientPhone
+        const payload: Record<string, any> = {}
+        if (updates.date !== undefined) payload.date = updates.date
+        if (updates.time !== undefined) payload.time = updates.time
+        if (updates.clientName !== undefined) payload.client_name = updates.clientName
+        if (updates.clientPhone !== undefined) payload.client_phone = updates.clientPhone
         if (updates.clientEmail !== undefined) payload.client_email = updates.clientEmail
+        if (updates.gestationWeek !== undefined) payload.gestation_week = updates.gestationWeek
+        if (updates.serviceTitle !== undefined) payload.service_title = updates.serviceTitle
+        if (updates.servicePrice !== undefined) payload.service_price = updates.servicePrice
+        if (updates.serviceDuration !== undefined) payload.duration_minutes = updates.serviceDuration
         if (updates.notes !== undefined) payload.notes = updates.notes
-        if (updates.status) payload.status = updates.status
+        if (updates.status !== undefined) payload.status = updates.status
+        if (updates.cancelledReason !== undefined) payload.cancelled_reason = updates.cancelledReason
 
-        await supabase.from('appointments').update(payload).eq('id', id)
+        const { error } = await supabase.from('appointments').update(payload).eq('id', id)
+        if (error) {
+          console.error('Could not update appointment in Supabase:', error)
+          throw error
+        }
       } catch (err) {
         console.warn('Could not update appointment in Supabase:', err)
+        throw err
       }
     }
   }
 
   async function deleteAppointment(id: string) {
     appointments.value = appointments.value.filter(a => a.id !== id)
+    if (isAdminLoggedIn.value || isCollaboratorLoggedIn.value) {
+      try {
+        localStorage.setItem(STORAGE_KEY_APPOINTMENTS, JSON.stringify(appointments.value))
+      } catch (e) {}
+    }
     if (supabase && isCloudActive()) {
       try {
-        await supabase.from('appointments').delete().eq('id', id)
+        const { error } = await supabase.from('appointments').delete().eq('id', id)
+        if (error) {
+          console.warn('Could not delete appointment in Supabase:', error)
+          throw error
+        }
       } catch (err) {
         console.warn('Could not delete appointment in Supabase:', err)
+        throw err
       }
     }
   }

@@ -278,7 +278,30 @@ function loadFromAppointment(appt: Appointment) {
   tpvClientPhone.value = appt.clientPhone || ''
   tpvClientEmail.value = appt.clientEmail || ''
   tpvNotes.value = `Cita Ref: ${appt.bookingCode}${appt.notes ? ' · ' + appt.notes : ''}`
-  addToCart(appt.serviceTitle, appt.servicePrice)
+
+  const titleLower = (appt.serviceTitle || '').toLowerCase()
+  const priceStr = appt.servicePrice || ''
+  let priceNum = parseFloat(priceStr.replace(/[^\d.,]/g, '').replace(',', '.'))
+
+  // 1. Alquiler de local (30€)
+  if (titleLower.includes('alquiler') || (appt.notes && appt.notes.toLowerCase().includes('alquiler'))) {
+    addToCart('Alquiler Local / Estudio Fotográfico', 30)
+    showFeedback(`Alquiler de local (${appt.clientName}) cargado a 30,00 € en el TPV.`)
+    return
+  }
+
+  // 2. Pack de colaboración Eco+Foto
+  const matchingCollab = collaboratorPacks.value.find(cp =>
+    titleLower.includes(cp.title.toLowerCase()) || titleLower.includes(cp.id)
+  )
+  if (matchingCollab) {
+    addCollaboratorPackToCart(matchingCollab)
+    showFeedback(`Pack de Fotografía ${matchingCollab.title} cargado en el TPV.`)
+    return
+  }
+
+  // 3. Servicio estándar
+  addToCart(appt.serviceTitle, isNaN(priceNum) ? 0 : priceNum)
   showFeedback(`Cita ${appt.bookingCode} de ${appt.clientName} cargada en el TPV.`)
 }
 
@@ -846,6 +869,34 @@ function getWhatsAppReviewShareUrl(ticket?: SaleTicket | null) {
               <div class="mt-4 flex items-center justify-between border-t border-brand-pink-light/20 pt-2">
                 <span class="font-serif text-lg font-bold text-brand-brown-dark">{{ cp.price }}</span>
                 <span class="flex items-center gap-1 text-xs font-semibold text-brand-brown group-hover:underline">
+                  <Plus class="h-3.5 w-3.5" /> Añadir
+                </span>
+              </div>
+            </div>
+
+            <!-- Quick Card: Alquiler Local Fotógrafa -->
+            <div
+              @click="addToCart('Alquiler Local / Estudio Fotográfico', 30)"
+              class="group flex cursor-pointer flex-col justify-between rounded-2xl border border-blue-200 bg-gradient-to-b from-blue-50/50 to-white p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+            >
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <span class="font-serif text-sm font-bold text-brand-brown-dark group-hover:text-blue-800">
+                    📸 Alquiler Local (Fotógrafa)
+                  </span>
+                  <span class="rounded-full bg-blue-600 text-white px-2 py-0.5 text-[10px] font-bold">
+                    Estudio
+                  </span>
+                </div>
+                <p class="mt-1 text-xs text-brand-brown/70 line-clamp-1">Uso de estudio para sesión privada de Guadalupe</p>
+                <div class="mt-2 flex items-center gap-2 text-[10px] text-blue-800 font-semibold">
+                  <span>Ingreso directo EcoNane (Base: 24,79€ + IVA 21%: 5,21€)</span>
+                </div>
+              </div>
+
+              <div class="mt-4 flex items-center justify-between border-t border-blue-100 pt-2">
+                <span class="font-serif text-lg font-bold text-blue-900">30,00 €</span>
+                <span class="flex items-center gap-1 text-xs font-semibold text-blue-700 group-hover:underline">
                   <Plus class="h-3.5 w-3.5" /> Añadir
                 </span>
               </div>

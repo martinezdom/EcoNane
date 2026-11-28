@@ -57,7 +57,7 @@ const {
 // CATEGORIZACIÓN INTELIGENTE DE CITAS (ECO vs FOTOS vs ALQUILER)
 // -------------------------------------------------------------
 export interface AppointmentCategoryInfo {
-  type: 'solo_eco' | 'eco_fotos' | 'solo_fotos_alquiler' | 'solo_fotos_modelos' | 'solo_fotos_pack'
+  type: 'solo_eco' | 'eco_fotos' | 'solo_fotos_alquiler' | 'solo_fotos_modelos' | 'solo_fotos_pack' | 'bloqueo_personal'
   label: string
   shortLabel: string
   badgeClass: string
@@ -72,7 +72,32 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
   const notes = (appt.notes || '').toLowerCase()
   const client = (appt.clientName || '').toLowerCase()
 
-  // 1. Alquiler de local (Penélope abre / Mireia NO acude)
+  // 0. Bloqueo de agenda / Día Personal (Nadie acude / Agenda ocupada)
+  if (
+    title.includes('bloqueo') ||
+    title.includes('día personal') ||
+    title.includes('dia personal') ||
+    title.includes('cumpleaños') ||
+    title.includes('compromiso') ||
+    notes.includes('bloqueo') ||
+    notes.includes('día personal') ||
+    notes.includes('dia personal')
+  ) {
+    const isFotografa = title.includes('fotografa') || title.includes('fotógrafa') || title.includes('guadalupe')
+    const isClinica = title.includes('clínica') || title.includes('clinica') || title.includes('mireia')
+    return {
+      type: 'bloqueo_personal',
+      label: isFotografa ? 'DÍA PERSONAL FOTÓGRAFA' : (isClinica ? 'DÍA PERSONAL CLÍNICA' : 'DÍA PERSONAL / BLOQUEADO'),
+      shortLabel: isFotografa ? '📸 Día Fotógrafa' : (isClinica ? '🩺 Día Clínica' : '🛑 Día Personal'),
+      badgeClass: 'bg-rose-100 text-rose-900 border-rose-300 font-bold',
+      borderClass: 'border-l-4 border-l-rose-500 bg-rose-50/30',
+      dotClass: 'bg-rose-500',
+      whoAttends: isFotografa ? 'Fotógrafa ausente' : (isClinica ? 'Clínica cerrada' : 'Bloqueado (No agendar)'),
+      isMireiaNeeded: false
+    }
+  }
+
+  // 1. Alquiler de local (Penélope / Guadalupe abre / Mireia NO acude)
   if (
     title.includes('alquiler') ||
     notes.includes('alquiler') ||
@@ -83,12 +108,12 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
   ) {
     return {
       type: 'solo_fotos_alquiler',
-      label: 'ALQUILER LOCAL',
+      label: 'ALQUILER LOCAL (30€)',
       shortLabel: '📸 Alquiler Local',
       badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
       borderClass: 'border-l-4 border-l-blue-500 bg-blue-50/20',
       dotClass: 'bg-blue-500',
-      whoAttends: 'Fotógrafa',
+      whoAttends: 'Fotógrafa (Guadalupe)',
       isMireiaNeeded: false
     }
   }
@@ -168,19 +193,37 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
 function handleServiceChange(val: string, form: 'manual' | 'edit') {
   const target = form === 'manual' ? manualAppointmentForm.value : editAppointmentForm.value
 
+  if (
+    val.toLowerCase().includes('bloqueo') ||
+    val.toLowerCase().includes('día personal') ||
+    val.toLowerCase().includes('dia personal') ||
+    val.toLowerCase().includes('cumpleaños') ||
+    val.toLowerCase().includes('compromiso')
+  ) {
+    target.servicePrice = '0€'
+    target.serviceDuration = 60
+    if (!target.clientName.trim()) {
+      target.clientName = 'Día Personal (Bloqueado)'
+    }
+    if (!target.clientPhone.trim()) {
+      target.clientPhone = '644189856'
+    }
+    return
+  }
+
   if (val === 'Alquiler Local' || val === 'Alquiler' || val === 'Sesión Solo Fotos / Alquiler Local') {
-    target.servicePrice = 'Alquiler'
-    target.serviceDuration = 0
+    target.servicePrice = '30€'
+    target.serviceDuration = 60
     return
   }
   if (val === 'Sesión Fotos Pack') {
     target.servicePrice = 'Fotos'
-    target.serviceDuration = 0
+    target.serviceDuration = 60
     return
   }
   if (val === 'Sesión Fotos Modelos (Publicidad)' || val === 'Modelos') {
     target.servicePrice = '0€'
-    target.serviceDuration = 0
+    target.serviceDuration = 60
     return
   }
   const cPack = collaboratorPacks.value.find((x: any) => x.title === val)
@@ -272,7 +315,7 @@ const selectedDayDateStr = ref<string>(todayStr.value)
 
 const agendaDateFilter = ref<'today' | 'week' | 'month' | 'all'>('today')
 const agendaStatusFilter = ref<string>('all')
-const agendaTypeFilter = ref<'all' | 'solo_eco' | 'eco_fotos' | 'solo_fotos'>('all')
+const agendaTypeFilter = ref<'all' | 'solo_eco' | 'eco_fotos' | 'solo_fotos' | 'bloqueo'>('all')
 const agendaSearchQuery = ref('')
 
 const isSyncing = ref(false)
@@ -541,7 +584,8 @@ const filteredAppointments = computed(() => {
       const cat = getAppointmentCategory(a)
       if (agendaTypeFilter.value === 'solo_eco') return cat.type === 'solo_eco'
       if (agendaTypeFilter.value === 'eco_fotos') return cat.type === 'eco_fotos'
-      if (agendaTypeFilter.value === 'solo_fotos') return cat.type === 'solo_fotos_alquiler' || cat.type === 'solo_fotos_modelos'
+      if (agendaTypeFilter.value === 'solo_fotos') return cat.type === 'solo_fotos_alquiler' || cat.type === 'solo_fotos_modelos' || cat.type === 'solo_fotos_pack'
+      if (agendaTypeFilter.value === 'bloqueo') return cat.type === 'bloqueo_personal'
       return true
     })
   }
@@ -1461,6 +1505,7 @@ async function handleSaveEditAppointment() {
             <option value="solo_eco">👶 Solo Ecografías (EcoNane)</option>
             <option value="eco_fotos">✨ Eco + Fotos (Conjuntas)</option>
             <option value="solo_fotos">📸 Solo Fotos / Alquiler (Mireia No Va)</option>
+            <option value="bloqueo">🛑 Bloqueo / Día Personal</option>
           </select>
 
           <select
@@ -1789,13 +1834,21 @@ async function handleSaveEditAppointment() {
               </optgroup>
               <optgroup label="📸 Fotografía / Alquiler">
                 <option value="Alquiler Local">
-                  📸 Alquiler Local
+                  📸 Alquiler Local (30€)
                 </option>
                 <option value="Sesión Fotos Pack">
                   📸 Sesión Fotos Pack
                 </option>
                 <option value="Sesión Fotos Modelos (Publicidad)">
                   📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
+              <optgroup label="🛑 Bloqueo / Día Personal">
+                <option value="Día Personal - Clínica (Mireia)">
+                  🩺 Día Personal - Clínica (Mireia)
+                </option>
+                <option value="Día Personal - Fotógrafa (Guadalupe)">
+                  📸 Día Personal - Fotógrafa (Guadalupe)
                 </option>
               </optgroup>
             </select>
@@ -1995,13 +2048,21 @@ async function handleSaveEditAppointment() {
               </optgroup>
               <optgroup label="📸 Fotografía / Alquiler">
                 <option value="Alquiler Local">
-                  📸 Alquiler Local
+                  📸 Alquiler Local (30€)
                 </option>
                 <option value="Sesión Fotos Pack">
                   📸 Sesión Fotos Pack
                 </option>
                 <option value="Sesión Fotos Modelos (Publicidad)">
                   📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
+              <optgroup label="🛑 Bloqueo / Día Personal">
+                <option value="Día Personal - Clínica (Mireia)">
+                  🩺 Día Personal - Clínica (Mireia)
+                </option>
+                <option value="Día Personal - Fotógrafa (Guadalupe)">
+                  📸 Día Personal - Fotógrafa (Guadalupe)
                 </option>
               </optgroup>
             </select>

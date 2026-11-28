@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSiteData } from '@/composables/useSiteData'
-import type { Appointment, CollaboratorPack } from '@/types'
+import type { Appointment, AppointmentStatus, CollaboratorPack } from '@/types'
 import {
   Calendar,
   Clock,
@@ -23,7 +23,9 @@ import {
   ChevronRight,
   ShieldCheck,
   Eye,
-  EyeOff
+  EyeOff,
+  Edit2,
+  Trash2
 } from '@lucide/vue'
 
 const router = useRouter()
@@ -35,6 +37,8 @@ const {
   logoutCollaborator,
   getAvailableSlots,
   createAppointment,
+  updateAppointment,
+  deleteAppointment,
   bookingSettings
 } = useSiteData()
 
@@ -142,16 +146,27 @@ function getTodayIsoString(): string {
 const todayStr = getTodayIsoString()
 const selectedDate = ref(todayStr)
 
-// Filter Photo Sessions for Penélope
+// Filter Photo Sessions and Calendar Blocks for Penélope / Guadalupe
 function isPhotoRelated(appt: Appointment): boolean {
   const title = (appt.serviceTitle || '').toLowerCase()
   const notes = (appt.notes || '').toLowerCase()
   const client = (appt.clientName || '').toLowerCase()
+
+  // Los días personales exclusivos de la clínica no son sesiones de fotos de Guadalupe
+  if (title.includes('clínica') || title.includes('clinica') || title.includes('mireia')) {
+    return false
+  }
+
   return (
     title.includes('foto') ||
     title.includes('alquiler') ||
     title.includes('modelo') ||
     title.includes('publicidad') ||
+    title.includes('bloqueo') ||
+    title.includes('personal') ||
+    title.includes('cumpleaños') ||
+    notes.includes('bloqueo') ||
+    notes.includes('personal') ||
     title.includes('cloe') ||
     title.includes('chloe') ||
     client.includes('cloe') ||
@@ -178,6 +193,9 @@ function isMireiaNeeded(appt: Appointment): boolean {
   const notes = (appt.notes || '').toLowerCase()
   const client = (appt.clientName || '').toLowerCase()
   if (
+    title.includes('bloqueo') ||
+    title.includes('personal') ||
+    title.includes('cumpleaños') ||
     title.includes('alquiler') ||
     notes.includes('alquiler') ||
     title.includes('cloe') ||
@@ -294,19 +312,32 @@ async function submitCollaboratorBooking() {
 
   if (bookingForm.value.selectedPackId === 'solo-fotos-alquiler' || bookingForm.value.selectedPackId === 'alquiler-local') {
     serviceTitle = 'Alquiler Local'
-    servicePrice = 'Alquiler'
-    serviceDuration = 0
-    packTitleForSuccess = 'Alquiler Local'
+    servicePrice = '30€'
+    serviceDuration = 60
+    packTitleForSuccess = 'Alquiler Local (30€)'
   } else if (bookingForm.value.selectedPackId === 'fotos-pack') {
     serviceTitle = 'Sesión Fotos Pack'
     servicePrice = 'Fotos'
-    serviceDuration = 0
+    serviceDuration = 60
     packTitleForSuccess = 'Sesión Fotos Pack'
   } else if (bookingForm.value.selectedPackId === 'solo-fotos-modelos' || bookingForm.value.selectedPackId === 'fotos-modelos') {
     serviceTitle = 'Sesión Fotos Modelos (Publicidad)'
     servicePrice = '0€'
-    serviceDuration = 0
+    serviceDuration = 60
     packTitleForSuccess = 'Sesión Fotos Modelos (Publicidad)'
+  } else if (bookingForm.value.selectedPackId.startsWith('bloqueo-')) {
+    serviceTitle = bookingForm.value.selectedPackId === 'bloqueo-fotografa'
+      ? 'Día Personal - Fotógrafa (Guadalupe)'
+      : 'Día Personal - Clínica (Mireia)'
+    servicePrice = '0€'
+    serviceDuration = 60
+    packTitleForSuccess = serviceTitle
+    if (!bookingForm.value.clientName.trim()) {
+      bookingForm.value.clientName = 'Día Personal (Bloqueado)'
+    }
+    if (!bookingForm.value.clientPhone.trim()) {
+      bookingForm.value.clientPhone = '644189856'
+    }
   } else {
     const pack = collaboratorPacks.value.find((p) => p.id === bookingForm.value.selectedPackId)
     if (!pack) {
@@ -346,7 +377,122 @@ async function submitCollaboratorBooking() {
 }
 
 // ---------------------------------------------------------------------
-// PENÉLOPE SETTLEMENT CALCULATIONS (Her 80% share)
+// MODAL: EDITAR / CANCELAR CITA DESDE AGENDA
+// ---------------------------------------------------------------------
+const showEditModal = ref(false)
+const editingApptId = ref('')
+const isSavingEdit = ref(false)
+const editForm = ref({
+  clientName: '',
+  clientPhone: '',
+  clientEmail: '',
+  gestationWeek: '',
+  selectedPackId: '',
+  serviceTitle: '',
+  servicePrice: '',
+  date: '',
+  time: '',
+  notes: '',
+  status: 'confirmed' as AppointmentStatus
+})
+
+function openEditModal(appt: Appointment) {
+  editingApptId.value = appt.id
+  let packId = 'alquiler-local'
+  const titleLower = (appt.serviceTitle || '').toLowerCase()
+  if (titleLower.includes('alquiler')) packId = 'alquiler-local'
+  else if (titleLower.includes('pack')) packId = 'fotos-pack'
+  else if (titleLower.includes('modelo')) packId = 'fotos-modelos'
+  else if (titleLower.includes('bloqueo') || titleLower.includes('personal') || titleLower.includes('cumpleaños')) {
+    packId = (titleLower.includes('fotografa') || titleLower.includes('fotógrafa') || titleLower.includes('guadalupe'))
+      ? 'bloqueo-fotografa'
+      : 'bloqueo-mireia'
+  } else {
+    const cp = collaboratorPacks.value.find(p => titleLower.includes(p.title.toLowerCase()) || titleLower.includes(p.id))
+    if (cp) packId = cp.id
+  }
+
+  editForm.value = {
+    clientName: appt.clientName || '',
+    clientPhone: appt.clientPhone || '',
+    clientEmail: appt.clientEmail || '',
+    gestationWeek: (appt.gestationWeek || '').replace(/semana\s*/i, ''),
+    selectedPackId: packId,
+    serviceTitle: appt.serviceTitle || '',
+    servicePrice: appt.servicePrice || '',
+    date: appt.date || '',
+    time: appt.time || '',
+    notes: appt.notes || '',
+    status: appt.status || 'confirmed'
+  }
+  showEditModal.value = true
+}
+
+async function handleSaveEdit() {
+  if (!editForm.value.clientName.trim() || !editForm.value.clientPhone.trim()) {
+    alert('Por favor indica al menos nombre y teléfono.')
+    return
+  }
+
+  let serviceTitle = editForm.value.serviceTitle
+  let servicePrice = editForm.value.servicePrice
+
+  if (editForm.value.selectedPackId === 'solo-fotos-alquiler' || editForm.value.selectedPackId === 'alquiler-local') {
+    serviceTitle = 'Alquiler Local'
+    servicePrice = '30€'
+  } else if (editForm.value.selectedPackId === 'fotos-pack') {
+    serviceTitle = 'Sesión Fotos Pack'
+    servicePrice = 'Fotos'
+  } else if (editForm.value.selectedPackId === 'solo-fotos-modelos' || editForm.value.selectedPackId === 'fotos-modelos') {
+    serviceTitle = 'Sesión Fotos Modelos (Publicidad)'
+    servicePrice = '0€'
+  } else if (editForm.value.selectedPackId.startsWith('bloqueo-')) {
+    serviceTitle = editForm.value.selectedPackId === 'bloqueo-fotografa'
+      ? 'Día Personal - Fotógrafa (Guadalupe)'
+      : 'Día Personal - Clínica (Mireia)'
+    servicePrice = '0€'
+  } else {
+    const pack = collaboratorPacks.value.find(p => p.id === editForm.value.selectedPackId)
+    if (pack) {
+      serviceTitle = `[Eco+Foto] ${pack.title}`
+      servicePrice = pack.price
+    }
+  }
+
+  isSavingEdit.value = true
+  try {
+    await updateAppointment(editingApptId.value, {
+      clientName: editForm.value.clientName.trim(),
+      clientPhone: editForm.value.clientPhone.trim(),
+      clientEmail: editForm.value.clientEmail.trim(),
+      gestationWeek: editForm.value.gestationWeek ? `Semana ${editForm.value.gestationWeek}` : '',
+      serviceTitle,
+      servicePrice,
+      date: editForm.value.date,
+      time: editForm.value.time,
+      notes: editForm.value.notes.trim()
+    })
+    showEditModal.value = false
+  } catch (err: any) {
+    alert('Error al actualizar la cita: ' + (err?.message || err))
+  } finally {
+    isSavingEdit.value = false
+  }
+}
+
+async function handleDeleteAppt(id: string) {
+  if (confirm('¿Estás segura de que deseas eliminar esta cita?')) {
+    try {
+      await deleteAppointment(id)
+      showEditModal.value = false
+    } catch (err: any) {
+      alert('Error al eliminar la cita: ' + (err?.message || err))
+    }
+  }
+}
+
+// ---------------------------------------------------------------------
+// PENÉLOPE SETTLEMENT CALCULATIONS (Her 80% share + Studio Rentals)
 // ---------------------------------------------------------------------
 const settlementPeriod = ref<'month' | 'all'>('month')
 
@@ -364,21 +510,31 @@ const settlementAppointments = computed(() => {
 const settlementSummary = computed(() => {
   let totalGrossPhoto = 0
   let totalPenelopeEarned = 0
-  let totalSessions = settlementAppointments.value.length
+  let photoSessionsCount = 0
+  let rentalsCount = 0
 
   settlementAppointments.value.forEach((appt) => {
     const title = (appt.serviceTitle || '').toLowerCase()
     const notes = (appt.notes || '').toLowerCase()
 
-    // Las sesiones de modelos (publicidad) son 0€ y el alquiler del local no es liquidación de fotos
-    if (title.includes('modelo') || notes.includes('modelo') || title.includes('publicidad') || notes.includes('publicidad')) {
-      return
-    }
-    if (title.includes('alquiler') || notes.includes('alquiler')) {
+    // 1. Días personales / bloqueos: no generan ingresos ni gastos
+    if (title.includes('bloqueo') || title.includes('personal') || title.includes('cumpleaños')) {
       return
     }
 
-    // Buscar precio correspondiente del pack
+    // 2. Sesiones de modelos (publicidad) son 0€
+    if (title.includes('modelo') || notes.includes('modelo') || title.includes('publicidad') || notes.includes('publicidad')) {
+      return
+    }
+
+    // 3. Alquiler de local: la fotógrafa usa el estudio por 30€
+    if (title.includes('alquiler') || notes.includes('alquiler')) {
+      rentalsCount++
+      return
+    }
+
+    // 4. Packs de colaboración Eco + Fotos
+    photoSessionsCount++
     const matchingPack = collaboratorPacks.value.find(p =>
       appt.serviceTitle.toLowerCase().includes(p.ecoTitle.toLowerCase()) ||
       appt.serviceTitle.toLowerCase().includes(p.photoTitle.toLowerCase()) ||
@@ -388,16 +544,21 @@ const settlementSummary = computed(() => {
       totalGrossPhoto += matchingPack.photoPrice
       totalPenelopeEarned += matchingPack.penelopeShare
     } else {
-      // Estimación basada en pack 2 estándar si no hay coincidencia exacta
       totalGrossPhoto += 58
       totalPenelopeEarned += 46.40
     }
   })
 
+  const totalRentalsCost = rentalsCount * 30
+  const netEarnings = Math.round((totalPenelopeEarned - totalRentalsCost) * 100) / 100
+
   return {
-    totalSessions,
+    totalSessions: photoSessionsCount,
     totalGrossPhoto: Math.round(totalGrossPhoto * 100) / 100,
-    totalPenelopeEarned: Math.round(totalPenelopeEarned * 100) / 100
+    totalPenelopeEarned: Math.round(totalPenelopeEarned * 100) / 100,
+    rentalsCount,
+    totalRentalsCost,
+    netEarnings
   }
 })
 </script>
@@ -773,8 +934,17 @@ const settlementSummary = computed(() => {
                   </div>
                 </div>
 
-                <div class="text-right sm:self-center">
+                <div class="text-right sm:self-center flex flex-col sm:items-end gap-1.5">
                   <span class="font-mono text-xs text-brand-brown/60">#{{ appt.bookingCode }}</span>
+                  <button
+                    @click="openEditModal(appt)"
+                    type="button"
+                    class="p-1.5 rounded-lg border border-brand-pink-light/40 hover:bg-white text-brand-brown text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Editar cita o día personal"
+                  >
+                    <Edit2 class="h-3.5 w-3.5 text-brand-pink" />
+                    <span>Editar</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -872,7 +1042,18 @@ const settlementSummary = computed(() => {
 
             <div class="mt-4 pt-3 border-t border-brand-pink-light/20 flex items-center justify-between text-xs font-bold text-brand-brown">
               <span>Importe Pack: {{ appt.servicePrice }}</span>
-              <span class="text-emerald-700">Tu 80% asegurado</span>
+              <div class="flex items-center gap-2">
+                <span class="text-emerald-700">Tu 80% asegurado</span>
+                <button
+                  @click="openEditModal(appt)"
+                  type="button"
+                  class="p-1.5 rounded-lg border border-brand-pink-light/40 hover:bg-white text-brand-brown text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  title="Editar sesión"
+                >
+                  <Edit2 class="h-3.5 w-3.5 text-brand-pink" />
+                  <span>Editar</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -888,29 +1069,37 @@ const settlementSummary = computed(() => {
         </div>
 
         <!-- Metric KPI Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div class="rounded-3xl border border-brand-pink-light/30 bg-white p-6 shadow-sm">
-            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70">Sesiones Registradas</span>
-            <div class="mt-2 text-3xl font-extrabold text-brand-brown-dark font-serif">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="rounded-3xl border border-brand-pink-light/30 bg-white p-5 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70">Sesiones Fotos</span>
+            <div class="mt-2 text-2xl font-extrabold text-brand-brown-dark font-serif">
               {{ settlementSummary.totalSessions }}
             </div>
             <p class="mt-1 text-xs text-brand-brown/60">Packs Eco + Foto agendados</p>
           </div>
 
-          <div class="rounded-3xl border border-brand-pink-light/30 bg-white p-6 shadow-sm">
-            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70">Total Servicio Fotos</span>
-            <div class="mt-2 text-3xl font-extrabold text-brand-brown-dark font-serif">
-              {{ settlementSummary.totalGrossPhoto }} €
+          <div class="rounded-3xl border border-brand-pink-light/30 bg-white p-5 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70">Alquileres Local (30€)</span>
+            <div class="mt-2 text-2xl font-extrabold text-amber-900 font-serif">
+              {{ settlementSummary.rentalsCount }} <span class="text-sm font-sans font-bold text-amber-700">({{ settlementSummary.totalRentalsCost }} €)</span>
             </div>
-            <p class="mt-1 text-xs text-brand-brown/60">Valor total del concepto fotos</p>
+            <p class="mt-1 text-xs text-amber-700/80">Estudio usado por fotógrafa</p>
           </div>
 
-          <div class="rounded-3xl border border-emerald-300 bg-emerald-50/70 p-6 shadow-sm">
-            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Tu Parte a Cobrar (80%)</span>
-            <div class="mt-2 text-3xl font-extrabold text-emerald-900 font-serif">
+          <div class="rounded-3xl border border-brand-pink-light/30 bg-white p-5 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70">Tu Parte Fotos (80%)</span>
+            <div class="mt-2 text-2xl font-extrabold text-brand-brown-dark font-serif">
               {{ settlementSummary.totalPenelopeEarned.toFixed(2) }} €
             </div>
-            <p class="mt-1 text-xs text-emerald-700 font-medium">Neto suplido a transferir por EcoNane</p>
+            <p class="mt-1 text-xs text-brand-brown/60">Bruto fotos antes de alquiler</p>
+          </div>
+
+          <div class="rounded-3xl border border-emerald-300 bg-emerald-50/70 p-5 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Neto a Transferir</span>
+            <div class="mt-2 text-2xl font-extrabold text-emerald-900 font-serif">
+              {{ settlementSummary.netEarnings.toFixed(2) }} €
+            </div>
+            <p class="mt-1 text-xs text-emerald-700 font-medium">Fotos 80% - alquileres</p>
           </div>
         </div>
 
@@ -993,6 +1182,10 @@ const settlementSummary = computed(() => {
           <div>
             <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Tipo de Cita / Pack *</label>
             <select v-model="bookingForm.selectedPackId" class="form-select text-xs sm:text-sm font-semibold">
+              <optgroup label="🛑 Bloqueo / Día Personal">
+                <option value="bloqueo-mireia">🩺 Día Personal - Clínica (Mireia)</option>
+                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Guadalupe)</option>
+              </optgroup>
               <optgroup label="✨ Packs Combinados (Eco + Fotos)">
                 <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">
                   ✨ {{ p.title }} ({{ p.price }})
@@ -1000,7 +1193,7 @@ const settlementSummary = computed(() => {
               </optgroup>
               <optgroup label="📸 Fotografía / Alquiler">
                 <option value="alquiler-local">
-                  📸 Alquiler Local
+                  📸 Alquiler Local (30€)
                 </option>
                 <option value="fotos-pack">
                   📸 Sesión Fotos Pack
@@ -1071,6 +1264,119 @@ const settlementSummary = computed(() => {
             <button type="submit" class="btn-primary py-2.5 px-6 text-xs font-bold shadow-md">
               Confirmar Reserva
             </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- EDIT BOOKING MODAL -->
+    <div v-if="showEditModal" class="modal-overlay">
+      <div class="modal-card max-w-xl max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-4 border-b border-brand-pink-light/30">
+          <div class="flex items-center gap-2">
+            <Edit2 class="h-5 w-5 text-brand-pink" />
+            <h3 class="font-serif text-lg font-bold text-brand-brown-dark">Editar Cita / Bloqueo</h3>
+          </div>
+          <button
+            @click="showEditModal = false"
+            type="button"
+            class="text-brand-brown/60 hover:text-brand-brown p-1"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form @submit.prevent="handleSaveEdit" class="mt-4 space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Tipo de Cita / Pack *</label>
+            <select v-model="editForm.selectedPackId" class="form-select text-xs sm:text-sm font-semibold">
+              <optgroup label="🛑 Bloqueo / Día Personal">
+                <option value="bloqueo-mireia">🩺 Día Personal - Clínica (Mireia)</option>
+                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Guadalupe)</option>
+              </optgroup>
+              <optgroup label="✨ Packs Combinados (Eco + Fotos)">
+                <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">
+                  ✨ {{ p.title }} ({{ p.price }})
+                </option>
+              </optgroup>
+              <optgroup label="📸 Fotografía / Alquiler">
+                <option value="alquiler-local">
+                  📸 Alquiler Local (30€)
+                </option>
+                <option value="fotos-pack">
+                  📸 Sesión Fotos Pack
+                </option>
+                <option value="fotos-modelos">
+                  📸 Sesión Fotos Modelos - Publicidad (0€)
+                </option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Nombre / Concepto *</label>
+              <input v-model="editForm.clientName" type="text" required class="form-input text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Teléfono</label>
+              <input v-model="editForm.clientPhone" type="tel" class="form-input text-xs" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Semana Embarazo (opcional)</label>
+              <input v-model="editForm.gestationWeek" type="text" placeholder="Ej: 24" class="form-input text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Email (opcional)</label>
+              <input v-model="editForm.clientEmail" type="email" class="form-input text-xs" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Fecha *</label>
+              <input v-model="editForm.date" type="date" required class="form-input text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Hora *</label>
+              <input v-model="editForm.time" type="time" required class="form-input text-xs font-bold" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase text-brand-brown-dark mb-1">Notas / Observaciones</label>
+            <input v-model="editForm.notes" type="text" class="form-input text-xs" />
+          </div>
+
+          <div class="pt-4 border-t border-brand-pink-light/30 flex items-center justify-between">
+            <button
+              type="button"
+              @click="handleDeleteAppt(editingApptId)"
+              class="px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Trash2 class="h-4 w-4" />
+              <span>Eliminar Cita</span>
+            </button>
+
+            <div class="flex gap-2">
+              <button
+                type="button"
+                @click="showEditModal = false"
+                class="btn-secondary py-2 px-4 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                :disabled="isSavingEdit"
+                class="btn-primary py-2 px-5 text-xs font-bold shadow-md cursor-pointer"
+              >
+                {{ isSavingEdit ? 'Guardando...' : 'Guardar Cambios' }}
+              </button>
+            </div>
           </div>
         </form>
       </div>

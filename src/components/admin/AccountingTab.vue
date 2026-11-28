@@ -26,6 +26,7 @@ const emit = defineEmits<{
 
 const {
   salesTickets,
+  appointments,
   businessInfo,
   createSaleTicket,
   cancelSaleTicket,
@@ -47,10 +48,11 @@ const isCancelling = ref(false)
 const resendingTicketId = ref<string | null>(null)
 
 // ---------------------------------------------------------------------
-// LIQUIDACIONES PENÉLOPE PHOTOGRAPH (OPCIÓN B)
+// LIQUIDACIONES GUADALUPE / PENÉLOPE PHOTOGRAPH (OPCIÓN B + ALQUILER LOCAL)
 // ---------------------------------------------------------------------
 const showPenelopeSettlementModal = ref(false)
 const penelopeSettlementPeriod = ref<'this_week' | 'last_week' | 'this_month' | 'all'>('this_month')
+const compensateRentInSettlement = ref(true)
 
 const penelopeTickets = computed(() => {
   return salesTickets.value.filter(t => {
@@ -63,6 +65,42 @@ const filteredPenelopeTickets = computed(() => {
   const now = new Date()
   return penelopeTickets.value.filter(t => {
     const tDate = new Date(t.date)
+    if (penelopeSettlementPeriod.value === 'this_month') {
+      return tDate.getFullYear() === now.getFullYear() && tDate.getMonth() === now.getMonth()
+    }
+    if (penelopeSettlementPeriod.value === 'this_week') {
+      const startOfWeek = new Date(now)
+      const day = startOfWeek.getDay() || 7
+      startOfWeek.setDate(startOfWeek.getDate() - day + 1)
+      startOfWeek.setHours(0, 0, 0, 0)
+      return tDate >= startOfWeek
+    }
+    if (penelopeSettlementPeriod.value === 'last_week') {
+      const endOfLastWeek = new Date(now)
+      const day = endOfLastWeek.getDay() || 7
+      endOfLastWeek.setDate(endOfLastWeek.getDate() - day)
+      endOfLastWeek.setHours(23, 59, 59, 999)
+      const startOfLastWeek = new Date(endOfLastWeek)
+      startOfLastWeek.setDate(startOfLastWeek.getDate() - 6)
+      startOfLastWeek.setHours(0, 0, 0, 0)
+      return tDate >= startOfLastWeek && tDate <= endOfLastWeek
+    }
+    return true
+  })
+})
+
+// Sesiones de Alquiler de Local (Guadalupe alquila el estudio para sus sesiones privadas a 30€/sesión)
+const filteredPenelopeRentals = computed(() => {
+  const now = new Date()
+  const rentalAppts = (appointments.value || []).filter(a => {
+    if (a.status === 'cancelled') return false
+    const t = (a.serviceTitle || '').toLowerCase()
+    const n = (a.notes || '').toLowerCase()
+    return t.includes('alquiler') || n.includes('alquiler')
+  })
+
+  return rentalAppts.filter(a => {
+    const tDate = new Date(a.date)
     if (penelopeSettlementPeriod.value === 'this_month') {
       return tDate.getFullYear() === now.getFullYear() && tDate.getMonth() === now.getMonth()
     }
@@ -104,11 +142,23 @@ const penelopeSettlementTotals = computed(() => {
     })
   })
 
+  // Cada sesión de alquiler del local se fija en 30€ (ingreso oficial de EcoNane)
+  const rentalsCount = filteredPenelopeRentals.value.length
+  const totalRentalAmount = rentalsCount * 30
+
+  // Si se compensa en la liquidación: se restan los 30€ por sesión del pago a Guadalupe
+  const netTransfer = compensateRentInSettlement.value
+    ? Math.round((totalPenelopeShare - totalRentalAmount) * 100) / 100
+    : Math.round(totalPenelopeShare * 100) / 100
+
   return {
     sessionsCount: filteredPenelopeTickets.value.length,
     totalPhotoCharged: Math.round(totalPhotoCharged * 100) / 100,
     totalPenelopeShare: Math.round(totalPenelopeShare * 100) / 100,
-    totalEconaneCommission: Math.round(totalEconaneCommission * 100) / 100
+    totalEconaneCommission: Math.round(totalEconaneCommission * 100) / 100,
+    rentalsCount,
+    totalRentalAmount,
+    netTransfer
   }
 })
 
@@ -119,15 +169,31 @@ function getWhatsAppPenelopeSettlementUrl() {
     : penelopeSettlementPeriod.value === 'last_week'
       ? 'la semana pasada'
       : 'este mes'
-  const text = encodeURIComponent(
-    `¡Hola Penélope! ❤️ Te comparto el resumen de liquidación oficial de EcoNane (${periodLabel}):\n\n` +
-    `📸 Sesiones realizadas: ${tot.sessionsCount}\n` +
+
+  let text = `¡Hola Guadalupe! ❤️ Te comparto el resumen de liquidación oficial de EcoNane (${periodLabel}):\n\n` +
+    `📸 Sesiones Eco+Foto realizadas: ${tot.sessionsCount}\n` +
     `💶 Total recaudado en concepto fotos: ${tot.totalPhotoCharged.toFixed(2)} €\n` +
-    `💰 Tu parte neta a transferir (80%): ${tot.totalPenelopeShare.toFixed(2)} €\n` +
-    `🏷️ Comisión de intermediación EcoNane (20%): ${tot.totalEconaneCommission.toFixed(2)} €\n\n` +
-    `En breve realizamos el pago por Bizum o transferencia. ¡Muchas gracias!`
-  )
-  return `https://wa.me/?text=${text}`
+    `💰 Tu parte neta (80% fotos): ${tot.totalPenelopeShare.toFixed(2)} €\n` +
+    `🏷️ Comisión intermediación EcoNane (20%): ${tot.totalEconaneCommission.toFixed(2)} €\n\n`
+
+  if (tot.rentalsCount > 0) {
+    text += `🏢 Alquiler de local/estudio: ${tot.rentalsCount} sesión/es (${tot.totalRentalAmount.toFixed(2)} €)\n`
+    if (compensateRentInSettlement.value) {
+      text += `💳 Alquiler compensado en esta liquidación: -${tot.totalRentalAmount.toFixed(2)} €\n\n`
+    } else {
+      text += `💳 Alquiler cobrado/pagado por separado: ${tot.totalRentalAmount.toFixed(2)} €\n\n`
+    }
+  }
+
+  if (tot.netTransfer >= 0) {
+    text += `👉 NETO FINAL A TRANSFERIR: ${tot.netTransfer.toFixed(2)} €\n` +
+      `En breve realizamos el pago por Bizum o transferencia. ¡Muchas gracias!`
+  } else {
+    text += `👉 SALDO PENDIENTE A FAVOR DE ECONANE: ${Math.abs(tot.netTransfer).toFixed(2)} €\n` +
+      `(El alquiler de local supera los ingresos de fotos de este periodo).`
+  }
+
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
 }
 
 // Modal para registrar facturas anteriores / históricas (recuperación o venta manual)
@@ -1257,7 +1323,7 @@ function handlePrintDailyClose() {
     </div>
 
     <!-- ============================================== -->
-    <!-- MODAL: LIQUIDACIÓN PENÉLOPE PHOTOGRAPH         -->
+    <!-- MODAL: LIQUIDACIÓN GUADALUPE / PENÉLOPE FOTO    -->
     <!-- ============================================== -->
     <div
       v-if="showPenelopeSettlementModal"
@@ -1279,101 +1345,171 @@ function handlePrintDailyClose() {
           </div>
           <div>
             <h3 class="font-serif text-xl font-bold text-brand-brown-dark">
-              Liquidación Penélope Photograph
+              Liquidación Fotografía: Guadalupe (Penélope Photograph)
             </h3>
             <p class="text-xs text-brand-brown/70 mt-0.5">
-              Acuerdo Opción B: Suplido por cuenta de terceros (80%) + Comisión EcoNane (20%)
+              Acuerdo Opción B: Suplido por cuenta de terceros (80% fotos) + Alquiler de Estudio (30€/sesión)
             </p>
           </div>
         </div>
 
         <!-- Period Selector Filter -->
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70 mr-1">Periodo:</span>
-          <button
-            v-for="p in [
-              { id: 'this_week', label: 'Esta Semana' },
-              { id: 'last_week', label: 'Semana Pasada' },
-              { id: 'this_month', label: 'Este Mes' },
-              { id: 'all', label: 'Todo el Histórico' }
-            ]"
-            :key="p.id"
-            type="button"
-            @click="penelopeSettlementPeriod = (p.id as any)"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-              penelopeSettlementPeriod === p.id
-                ? 'bg-brand-brown text-white shadow-xs'
-                : 'bg-brand-cream/60 text-brand-brown-dark hover:bg-brand-pink-light/30 border border-brand-pink-light/40'
-            ]"
-          >
-            {{ p.label }}
-          </button>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-brand-brown/70 mr-1">Periodo:</span>
+            <button
+              v-for="p in [
+                { id: 'this_week', label: 'Esta Semana' },
+                { id: 'last_week', label: 'Semana Pasada' },
+                { id: 'this_month', label: 'Este Mes' },
+                { id: 'all', label: 'Todo el Histórico' }
+              ]"
+              :key="p.id"
+              type="button"
+              @click="penelopeSettlementPeriod = (p.id as any)"
+              :class="[
+                'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                penelopeSettlementPeriod === p.id
+                  ? 'bg-brand-brown text-white shadow-xs'
+                  : 'bg-brand-cream/60 text-brand-brown-dark hover:bg-brand-pink-light/30 border border-brand-pink-light/40'
+              ]"
+            >
+              {{ p.label }}
+            </button>
+          </div>
+
+          <!-- Compensate Rent Toggle -->
+          <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-brand-brown-dark bg-brand-cream/50 px-3 py-1.5 rounded-xl border border-brand-pink-light/30">
+            <input
+              type="checkbox"
+              v-model="compensateRentInSettlement"
+              class="rounded text-brand-pink focus:ring-brand-pink"
+            />
+            <span>Compensar alquileres (descontar 30€/sesión)</span>
+          </label>
         </div>
 
-        <!-- KPI Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="rounded-2xl border border-brand-pink-light/30 bg-brand-cream/30 p-4">
-            <span class="text-[11px] font-bold uppercase text-brand-brown/70">Sesiones de Fotos</span>
-            <div class="mt-1 font-serif text-2xl font-bold text-brand-brown-dark">
+        <!-- KPI Summary Cards (4 Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-2xl border border-brand-pink-light/30 bg-brand-cream/30 p-3.5">
+            <span class="text-[10px] font-bold uppercase text-brand-brown/70">Sesiones Eco+Foto</span>
+            <div class="mt-1 font-serif text-xl font-bold text-brand-brown-dark">
               {{ penelopeSettlementTotals.sessionsCount }}
             </div>
-            <p class="text-[10px] text-brand-brown/60">En el periodo seleccionado</p>
+            <p class="text-[10px] text-brand-brown/60">Recaudado: {{ penelopeSettlementTotals.totalPhotoCharged.toFixed(2) }} €</p>
           </div>
 
-          <div class="rounded-2xl border border-emerald-300 bg-emerald-50/70 p-4">
-            <span class="text-[11px] font-bold uppercase text-emerald-800">Neto a Transferir (80%)</span>
-            <div class="mt-1 font-serif text-2xl font-extrabold text-emerald-900">
+          <div class="rounded-2xl border border-brand-pink-light/40 bg-brand-pink/10 p-3.5">
+            <span class="text-[10px] font-bold uppercase text-brand-brown">80% Fotos (Guadalupe)</span>
+            <div class="mt-1 font-serif text-xl font-bold text-brand-brown-dark">
               {{ penelopeSettlementTotals.totalPenelopeShare.toFixed(2) }} €
             </div>
-            <p class="text-[10px] text-emerald-700 font-semibold">Suplido para Penélope</p>
+            <p class="text-[10px] text-brand-brown/60">Comisión EcoNane 20%: {{ penelopeSettlementTotals.totalEconaneCommission.toFixed(2) }} €</p>
           </div>
 
-          <div class="rounded-2xl border border-brand-pink-light/30 bg-brand-cream/30 p-4">
-            <span class="text-[11px] font-bold uppercase text-brand-brown/70">Comisión EcoNane (20%)</span>
-            <div class="mt-1 font-serif text-2xl font-bold text-brand-brown-dark">
-              {{ penelopeSettlementTotals.totalEconaneCommission.toFixed(2) }} €
+          <div class="rounded-2xl border border-blue-200 bg-blue-50/60 p-3.5">
+            <span class="text-[10px] font-bold uppercase text-blue-900">Alquileres Local (30€)</span>
+            <div class="mt-1 font-serif text-xl font-bold text-blue-900">
+              -{{ penelopeSettlementTotals.totalRentalAmount.toFixed(2) }} €
             </div>
-            <p class="text-[10px] text-brand-brown/60">Intermediación / cesión espacio</p>
+            <p class="text-[10px] text-blue-700 font-medium">{{ penelopeSettlementTotals.rentalsCount }} sesión/es de alquiler</p>
+          </div>
+
+          <div
+            :class="[
+              'rounded-2xl border p-3.5',
+              penelopeSettlementTotals.netTransfer >= 0
+                ? 'border-emerald-300 bg-emerald-50/80 text-emerald-950'
+                : 'border-amber-300 bg-amber-50/80 text-amber-950'
+            ]"
+          >
+            <span class="text-[10px] font-bold uppercase tracking-wide block">
+              {{ penelopeSettlementTotals.netTransfer >= 0 ? 'Neto a Transferir' : 'Saldo a Favor EcoNane' }}
+            </span>
+            <div class="mt-1 font-serif text-2xl font-extrabold">
+              {{ penelopeSettlementTotals.netTransfer.toFixed(2) }} €
+            </div>
+            <p class="text-[10px] font-semibold opacity-80">
+              {{ penelopeSettlementTotals.netTransfer >= 0 ? 'Abono final Bizum/Transf.' : 'Guadalupe abona a EcoNane' }}
+            </p>
           </div>
         </div>
 
-        <!-- Tickets Detail Table -->
+        <!-- Section 1: Photo Tickets Breakdown Table -->
         <div class="rounded-2xl border border-brand-pink-light/30 overflow-hidden">
           <div class="bg-brand-cream/60 px-4 py-2.5 text-xs font-bold text-brand-brown-dark border-b border-brand-pink-light/30 flex justify-between items-center">
-            <span>Desglose de Tickets Incluidos</span>
-            <span class="text-[11px] text-brand-brown/70 font-normal">Total Fotos: {{ penelopeSettlementTotals.totalPhotoCharged.toFixed(2) }} €</span>
+            <span>1. Sesiones de Fotos (Tickets emitidos con packs de fotos)</span>
+            <span class="text-[11px] text-brand-brown/70 font-normal">80% Fotógrafa: {{ penelopeSettlementTotals.totalPenelopeShare.toFixed(2) }} €</span>
           </div>
 
-          <div v-if="filteredPenelopeTickets.length === 0" class="p-8 text-center text-xs text-brand-brown/70">
+          <div v-if="filteredPenelopeTickets.length === 0" class="p-6 text-center text-xs text-brand-brown/70">
             No se han registrado tickets con servicios fotográficos en este periodo.
           </div>
 
-          <div v-else class="max-h-56 overflow-y-auto">
+          <div v-else class="max-h-48 overflow-y-auto">
             <table class="w-full text-left text-xs">
               <thead class="bg-stone-50 border-b border-stone-100 text-[10px] uppercase font-bold text-stone-500">
                 <tr>
                   <th class="py-2 px-3">Ticket / Fecha</th>
                   <th class="py-2 px-3">Clienta</th>
                   <th class="py-2 px-3 text-right">Foto (€)</th>
-                  <th class="py-2 px-3 text-right text-emerald-700 font-bold">80% Penélope</th>
+                  <th class="py-2 px-3 text-right text-emerald-700 font-bold">80% Guadalupe</th>
                   <th class="py-2 px-3 text-right">20% EcoNane</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100">
                 <tr v-for="t in filteredPenelopeTickets" :key="t.id" class="hover:bg-brand-cream/20">
-                  <td class="py-2.5 px-3">
+                  <td class="py-2 px-3">
                     <span class="font-mono font-bold text-brand-brown-dark block">{{ t.ticketNumber }}</span>
                     <span class="text-[10px] text-brand-brown/60">{{ t.date }}</span>
                   </td>
-                  <td class="py-2.5 px-3 font-medium text-brand-brown-dark">{{ t.clientName }}</td>
-                  <td class="py-2.5 px-3 text-right font-mono">{{ (t.thirdPartyAmount ? t.thirdPartyAmount / 0.8 : t.total).toFixed(2) }} €</td>
-                  <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-800 bg-emerald-50/40">
+                  <td class="py-2 px-3 font-medium text-brand-brown-dark">{{ t.clientName }}</td>
+                  <td class="py-2 px-3 text-right font-mono">{{ (t.thirdPartyAmount ? t.thirdPartyAmount / 0.8 : t.total).toFixed(2) }} €</td>
+                  <td class="py-2 px-3 text-right font-mono font-bold text-emerald-800 bg-emerald-50/40">
                     {{ (t.thirdPartyAmount || (t.total * 0.8)).toFixed(2) }} €
                   </td>
-                  <td class="py-2.5 px-3 text-right font-mono text-brand-brown">
+                  <td class="py-2 px-3 text-right font-mono text-brand-brown">
                     {{ ((t.thirdPartyAmount ? t.thirdPartyAmount / 0.8 : t.total) * 0.2).toFixed(2) }} €
                   </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Section 2: Studio Rentals Breakdown Table -->
+        <div class="rounded-2xl border border-blue-200 overflow-hidden">
+          <div class="bg-blue-50/60 px-4 py-2.5 text-xs font-bold text-blue-950 border-b border-blue-200 flex justify-between items-center">
+            <span>2. Alquileres de Local / Estudio (Sesiones privadas de Guadalupe)</span>
+            <span class="text-[11px] text-blue-800 font-semibold">Total a deducir/cobrar: {{ penelopeSettlementTotals.totalRentalAmount.toFixed(2) }} €</span>
+          </div>
+
+          <div v-if="filteredPenelopeRentals.length === 0" class="p-6 text-center text-xs text-brand-brown/70">
+            No se han registrado sesiones de alquiler de local en este periodo.
+          </div>
+
+          <div v-else class="max-h-40 overflow-y-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-blue-50/40 border-b border-blue-100 text-[10px] uppercase font-bold text-blue-800">
+                <tr>
+                  <th class="py-2 px-3">Fecha y Hora</th>
+                  <th class="py-2 px-3">Referencia / Cliente</th>
+                  <th class="py-2 px-3">Concepto</th>
+                  <th class="py-2 px-3 text-right font-bold text-blue-900">Tarifa Alquiler</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-blue-100">
+                <tr v-for="r in filteredPenelopeRentals" :key="r.id" class="hover:bg-blue-50/20">
+                  <td class="py-2 px-3">
+                    <span class="font-bold text-brand-brown-dark">{{ r.date }}</span>
+                    <span class="text-[10px] text-brand-brown/60 block">{{ r.time }}</span>
+                  </td>
+                  <td class="py-2 px-3 font-medium text-brand-brown-dark">
+                    <span>{{ r.clientName }}</span>
+                    <span class="text-[10px] text-brand-brown/50 block font-mono">#{{ r.bookingCode }}</span>
+                  </td>
+                  <td class="py-2 px-3 text-xs text-brand-brown/80">Alquiler Estudio (Sesión Fotos)</td>
+                  <td class="py-2 px-3 text-right font-mono font-bold text-blue-900">30,00 €</td>
                 </tr>
               </tbody>
             </table>
@@ -1388,7 +1524,7 @@ function handlePrintDailyClose() {
             class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-4 shadow-sm transition-all"
           >
             <MessageCircle class="h-4 w-4" />
-            <span>Compartir por WhatsApp con Penélope</span>
+            <span>Compartir Liquidación por WhatsApp con Guadalupe</span>
           </a>
 
           <button
