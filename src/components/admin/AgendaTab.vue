@@ -83,7 +83,7 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
     notes.includes('día personal') ||
     notes.includes('dia personal')
   ) {
-    const isFotografa = title.includes('fotografa') || title.includes('fotógrafa') || title.includes('guadalupe')
+    const isFotografa = title.includes('fotografa') || title.includes('fotógrafa') || title.includes('penelope') || title.includes('penélope')
     const isClinica = title.includes('clínica') || title.includes('clinica') || title.includes('mireia')
     return {
       type: 'bloqueo_personal',
@@ -97,7 +97,7 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
     }
   }
 
-  // 1. Alquiler de local (Penélope / Guadalupe abre / Mireia NO acude)
+  // 1. Alquiler de local (Penélope abre / Mireia NO acude)
   if (
     title.includes('alquiler') ||
     notes.includes('alquiler') ||
@@ -113,7 +113,7 @@ function getAppointmentCategory(appt: Appointment): AppointmentCategoryInfo {
       badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
       borderClass: 'border-l-4 border-l-blue-500 bg-blue-50/20',
       dotClass: 'bg-blue-500',
-      whoAttends: 'Fotógrafa (Guadalupe)',
+      whoAttends: 'Fotógrafa (Penélope)',
       isMireiaNeeded: false
     }
   }
@@ -809,12 +809,18 @@ const editAppointmentForm = ref({
 
 function openEditAppointment(appt: Appointment) {
   editingAppointmentId.value = appt.id
+  const titleLower = (appt.serviceTitle || '').toLowerCase()
+  const normalizedServiceTitle =
+    (titleLower.includes('día personal') || titleLower.includes('dia personal')) &&
+    (titleLower.includes('fotografa') || titleLower.includes('fotógrafa'))
+      ? 'Día Personal - Fotógrafa (Penélope)'
+      : appt.serviceTitle
   editAppointmentForm.value = {
     clientName: appt.clientName || '',
     clientPhone: appt.clientPhone || '',
     clientEmail: appt.clientEmail || '',
     gestationWeek: appt.gestationWeek || '',
-    serviceTitle: appt.serviceTitle,
+    serviceTitle: normalizedServiceTitle,
     servicePrice: appt.servicePrice,
     serviceDuration: appt.serviceDuration || 45,
     date: appt.date,
@@ -1847,8 +1853,8 @@ async function handleSaveEditAppointment() {
                 <option value="Día Personal - Clínica (Mireia)">
                   🩺 Día Personal - Clínica (Mireia)
                 </option>
-                <option value="Día Personal - Fotógrafa (Guadalupe)">
-                  📸 Día Personal - Fotógrafa (Guadalupe)
+                <option value="Día Personal - Fotógrafa (Penélope)">
+                  📸 Día Personal - Fotógrafa (Penélope)
                 </option>
               </optgroup>
             </select>
@@ -2061,8 +2067,8 @@ async function handleSaveEditAppointment() {
                 <option value="Día Personal - Clínica (Mireia)">
                   🩺 Día Personal - Clínica (Mireia)
                 </option>
-                <option value="Día Personal - Fotógrafa (Guadalupe)">
-                  📸 Día Personal - Fotógrafa (Guadalupe)
+                <option value="Día Personal - Fotógrafa (Penélope)">
+                  📸 Día Personal - Fotógrafa (Penélope)
                 </option>
               </optgroup>
             </select>

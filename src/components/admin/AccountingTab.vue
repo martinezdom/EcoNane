@@ -48,7 +48,7 @@ const isCancelling = ref(false)
 const resendingTicketId = ref<string | null>(null)
 
 // ---------------------------------------------------------------------
-// LIQUIDACIONES GUADALUPE / PENÉLOPE PHOTOGRAPH (OPCIÓN B + ALQUILER LOCAL)
+// LIQUIDACIONES PENÉLOPE PHOTOGRAPH (OPCIÓN B + ALQUILER LOCAL)
 // ---------------------------------------------------------------------
 const showPenelopeSettlementModal = ref(false)
 const penelopeSettlementPeriod = ref<'this_week' | 'last_week' | 'this_month' | 'all'>('this_month')
@@ -89,7 +89,7 @@ const filteredPenelopeTickets = computed(() => {
   })
 })
 
-// Sesiones de Alquiler de Local (Guadalupe alquila el estudio para sus sesiones privadas a 30€/sesión)
+// Sesiones de Alquiler de Local (Penélope alquila el estudio para sus sesiones privadas a 30€/sesión)
 const filteredPenelopeRentals = computed(() => {
   const now = new Date()
   const rentalAppts = (appointments.value || []).filter(a => {
@@ -146,7 +146,7 @@ const penelopeSettlementTotals = computed(() => {
   const rentalsCount = filteredPenelopeRentals.value.length
   const totalRentalAmount = rentalsCount * 30
 
-  // Si se compensa en la liquidación: se restan los 30€ por sesión del pago a Guadalupe
+  // Si se compensa en la liquidación: se restan los 30€ por sesión del pago a Penélope
   const netTransfer = compensateRentInSettlement.value
     ? Math.round((totalPenelopeShare - totalRentalAmount) * 100) / 100
     : Math.round(totalPenelopeShare * 100) / 100
@@ -170,7 +170,7 @@ function getWhatsAppPenelopeSettlementUrl() {
       ? 'la semana pasada'
       : 'este mes'
 
-  let text = `¡Hola Guadalupe! ❤️ Te comparto el resumen de liquidación oficial de EcoNane (${periodLabel}):\n\n` +
+  let text = `¡Hola Penélope! ❤️ Te comparto el resumen de liquidación oficial de EcoNane (${periodLabel}):\n\n` +
     `📸 Sesiones Eco+Foto realizadas: ${tot.sessionsCount}\n` +
     `💶 Total recaudado en concepto fotos: ${tot.totalPhotoCharged.toFixed(2)} €\n` +
     `💰 Tu parte neta (80% fotos): ${tot.totalPenelopeShare.toFixed(2)} €\n` +
@@ -1323,7 +1323,7 @@ function handlePrintDailyClose() {
     </div>
 
     <!-- ============================================== -->
-    <!-- MODAL: LIQUIDACIÓN GUADALUPE / PENÉLOPE FOTO    -->
+    <!-- MODAL: LIQUIDACIÓN PENÉLOPE PHOTOGRAPH        -->
     <!-- ============================================== -->
     <div
       v-if="showPenelopeSettlementModal"
@@ -1345,7 +1345,7 @@ function handlePrintDailyClose() {
           </div>
           <div>
             <h3 class="font-serif text-xl font-bold text-brand-brown-dark">
-              Liquidación Fotografía: Guadalupe (Penélope Photograph)
+              Liquidación Fotografía: Penélope Photograph
             </h3>
             <p class="text-xs text-brand-brown/70 mt-0.5">
               Acuerdo Opción B: Suplido por cuenta de terceros (80% fotos) + Alquiler de Estudio (30€/sesión)
@@ -1400,7 +1400,7 @@ function handlePrintDailyClose() {
           </div>
 
           <div class="rounded-2xl border border-brand-pink-light/40 bg-brand-pink/10 p-3.5">
-            <span class="text-[10px] font-bold uppercase text-brand-brown">80% Fotos (Guadalupe)</span>
+            <span class="text-[10px] font-bold uppercase text-brand-brown">80% Fotos (Penélope)</span>
             <div class="mt-1 font-serif text-xl font-bold text-brand-brown-dark">
               {{ penelopeSettlementTotals.totalPenelopeShare.toFixed(2) }} €
             </div>
@@ -1430,7 +1430,7 @@ function handlePrintDailyClose() {
               {{ penelopeSettlementTotals.netTransfer.toFixed(2) }} €
             </div>
             <p class="text-[10px] font-semibold opacity-80">
-              {{ penelopeSettlementTotals.netTransfer >= 0 ? 'Abono final Bizum/Transf.' : 'Guadalupe abona a EcoNane' }}
+              {{ penelopeSettlementTotals.netTransfer >= 0 ? 'Abono final Bizum/Transf.' : 'Penélope abona a EcoNane' }}
             </p>
           </div>
         </div>
@@ -1453,7 +1453,7 @@ function handlePrintDailyClose() {
                   <th class="py-2 px-3">Ticket / Fecha</th>
                   <th class="py-2 px-3">Clienta</th>
                   <th class="py-2 px-3 text-right">Foto (€)</th>
-                  <th class="py-2 px-3 text-right text-emerald-700 font-bold">80% Guadalupe</th>
+                  <th class="py-2 px-3 text-right text-emerald-700 font-bold">80% Penélope</th>
                   <th class="py-2 px-3 text-right">20% EcoNane</th>
                 </tr>
               </thead>
@@ -1480,7 +1480,7 @@ function handlePrintDailyClose() {
         <!-- Section 2: Studio Rentals Breakdown Table -->
         <div class="rounded-2xl border border-blue-200 overflow-hidden">
           <div class="bg-blue-50/60 px-4 py-2.5 text-xs font-bold text-blue-950 border-b border-blue-200 flex justify-between items-center">
-            <span>2. Alquileres de Local / Estudio (Sesiones privadas de Guadalupe)</span>
+            <span>2. Alquileres de Local / Estudio (Sesiones privadas de Penélope)</span>
             <span class="text-[11px] text-blue-800 font-semibold">Total a deducir/cobrar: {{ penelopeSettlementTotals.totalRentalAmount.toFixed(2) }} €</span>
           </div>
 
@@ -1524,7 +1524,7 @@ function handlePrintDailyClose() {
             class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-4 shadow-sm transition-all"
           >
             <MessageCircle class="h-4 w-4" />
-            <span>Compartir Liquidación por WhatsApp con Guadalupe</span>
+            <span>Compartir Liquidación por WhatsApp con Penélope</span>
           </a>
 
           <button

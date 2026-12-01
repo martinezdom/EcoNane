@@ -146,13 +146,13 @@ function getTodayIsoString(): string {
 const todayStr = getTodayIsoString()
 const selectedDate = ref(todayStr)
 
-// Filter Photo Sessions and Calendar Blocks for Penélope / Guadalupe
+// Filter Photo Sessions and Calendar Blocks for Penélope Photograph
 function isPhotoRelated(appt: Appointment): boolean {
   const title = (appt.serviceTitle || '').toLowerCase()
   const notes = (appt.notes || '').toLowerCase()
   const client = (appt.clientName || '').toLowerCase()
 
-  // Los días personales exclusivos de la clínica no son sesiones de fotos de Guadalupe
+  // Los días personales exclusivos de la clínica no son sesiones de fotos de Penélope
   if (title.includes('clínica') || title.includes('clinica') || title.includes('mireia')) {
     return false
   }
@@ -327,7 +327,7 @@ async function submitCollaboratorBooking() {
     packTitleForSuccess = 'Sesión Fotos Modelos (Publicidad)'
   } else if (bookingForm.value.selectedPackId.startsWith('bloqueo-')) {
     serviceTitle = bookingForm.value.selectedPackId === 'bloqueo-fotografa'
-      ? 'Día Personal - Fotógrafa (Guadalupe)'
+      ? 'Día Personal - Fotógrafa (Penélope)'
       : 'Día Personal - Clínica (Mireia)'
     servicePrice = '0€'
     serviceDuration = 60
@@ -404,7 +404,7 @@ function openEditModal(appt: Appointment) {
   else if (titleLower.includes('pack')) packId = 'fotos-pack'
   else if (titleLower.includes('modelo')) packId = 'fotos-modelos'
   else if (titleLower.includes('bloqueo') || titleLower.includes('personal') || titleLower.includes('cumpleaños')) {
-    packId = (titleLower.includes('fotografa') || titleLower.includes('fotógrafa') || titleLower.includes('guadalupe'))
+    packId = (titleLower.includes('fotografa') || titleLower.includes('fotógrafa') || titleLower.includes('penelope') || titleLower.includes('penélope'))
       ? 'bloqueo-fotografa'
       : 'bloqueo-mireia'
   } else {
@@ -448,7 +448,7 @@ async function handleSaveEdit() {
     servicePrice = '0€'
   } else if (editForm.value.selectedPackId.startsWith('bloqueo-')) {
     serviceTitle = editForm.value.selectedPackId === 'bloqueo-fotografa'
-      ? 'Día Personal - Fotógrafa (Guadalupe)'
+      ? 'Día Personal - Fotógrafa (Penélope)'
       : 'Día Personal - Clínica (Mireia)'
     servicePrice = '0€'
   } else {
@@ -1184,7 +1184,7 @@ const settlementSummary = computed(() => {
             <select v-model="bookingForm.selectedPackId" class="form-select text-xs sm:text-sm font-semibold">
               <optgroup label="🛑 Bloqueo / Día Personal">
                 <option value="bloqueo-mireia">🩺 Día Personal - Clínica (Mireia)</option>
-                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Guadalupe)</option>
+                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Penélope)</option>
               </optgroup>
               <optgroup label="✨ Packs Combinados (Eco + Fotos)">
                 <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">
@@ -1292,7 +1292,7 @@ const settlementSummary = computed(() => {
             <select v-model="editForm.selectedPackId" class="form-select text-xs sm:text-sm font-semibold">
               <optgroup label="🛑 Bloqueo / Día Personal">
                 <option value="bloqueo-mireia">🩺 Día Personal - Clínica (Mireia)</option>
-                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Guadalupe)</option>
+                <option value="bloqueo-fotografa">📸 Día Personal - Fotógrafa (Penélope)</option>
               </optgroup>
               <optgroup label="✨ Packs Combinados (Eco + Fotos)">
                 <option v-for="p in collaboratorPacks" :key="p.id" :value="p.id">

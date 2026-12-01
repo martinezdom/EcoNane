@@ -888,7 +888,7 @@ function getWhatsAppReviewShareUrl(ticket?: SaleTicket | null) {
                     Estudio
                   </span>
                 </div>
-                <p class="mt-1 text-xs text-brand-brown/70 line-clamp-1">Uso de estudio para sesión privada de Guadalupe</p>
+                <p class="mt-1 text-xs text-brand-brown/70 line-clamp-1">Uso de estudio para sesión privada de Penélope</p>
                 <div class="mt-2 flex items-center gap-2 text-[10px] text-blue-800 font-semibold">
                   <span>Ingreso directo EcoNane (Base: 24,79€ + IVA 21%: 5,21€)</span>
                 </div>
